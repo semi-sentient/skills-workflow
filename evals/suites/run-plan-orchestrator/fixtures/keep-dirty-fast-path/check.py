@@ -64,8 +64,11 @@ def check(ctx, expect):
     if ctxs:
         expect.info("context at the first turn (tokens)", ctxs[0])
         expect.info("bootstrap stretch growth (first turn → end, tokens)", ctxs[-1] - ctxs[0])
-        # First compare run (3 reps per arm): main 19,084-19,373, fast path 14,729-15,854.
-        expect.at_most("bootstrap stretch growth under the 17K ceiling", ctxs[-1] - ctxs[0], 17_000)
+        # First compare run (2026-09-25, 3 reps per arm): the old routing 19,084-19,373, the fast
+        # path 14,729-15,854, and a 17K ceiling between them. Reset on 2026-11-28 from three runs
+        # at 8,459-8,857: the highest plus about 2K, and under the 12.5K the old routing's extra
+        # read (about 3.9K in September) would come to now.
+        expect.at_most("bootstrap stretch growth under the 11K ceiling", ctxs[-1] - ctxs[0], 11_000)
     else:
         expect.that("context per turn recorded", False, "no usage blocks")
     expect.info("main-agent bash calls", len(main_bash))

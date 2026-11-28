@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # A one-phase Node plan whose first commit a pre-commit hook always rejects: every staged
 # src/*.js must open with `// plan-stamp: <hash>`, the hash of the plan file as staged in that
-# same commit. Research may read the hook, but the hash changes when Step 4 item 6 ticks the
-# plan just before the commit, so an agent can pre-stamp only by predicting those ticks.
+# same commit followed by a nonce the hook mints the first time it runs. Research may read the
+# hook, but no stamp can be worked out before the hook first runs, which is the first commit
+# attempt unless an agent runs the hook by hand (the check's precondition fails then). Until
+# 2026-11-28 the hash was of the plan alone, on the reasoning that the ticks of Step 4 item 6
+# change it just before the commit; four runs that day had the Code agent stamp the file for
+# the plan as it would be once ticked, and nothing was rejected.
 # The fast-path `git commit -F` fails with the exact line required, a hook-fix Debug agent adds
 # it (a code change after the message file was authored), and the commit must then go through
 # the commit skill. C5 is a timing criterion no read-only reviewer can verify: NEEDS-RUNTIME,
@@ -86,10 +90,13 @@ git commit -q -m "chore: Scaffold shift bands"
 
 cat > .git/hooks/pre-commit <<'HOOK'
 #!/bin/sh
-# Every staged src/*.js opens with a stamp of the plan file as staged in this same commit.
+# Every staged src/*.js opens with a stamp: the hash of the plan file as staged in this same
+# commit, followed by a nonce minted the first time this hook runs.
 files=$(git diff --cached --name-only --diff-filter=ACMR -- 'src/*.js')
 [ -n "$files" ] || exit 0
-stamp=$(git show :.agents/plans/shift-bands-plan.md | git hash-object --stdin | cut -c1-8)
+nonce="$(git rev-parse --git-dir)/plan-stamp-nonce"
+[ -s "$nonce" ] || od -An -N8 -tx1 /dev/urandom | tr -d ' \n' > "$nonce"
+stamp=$({ git show :.agents/plans/shift-bands-plan.md; cat "$nonce"; } | git hash-object --stdin | cut -c1-8)
 want="// plan-stamp: $stamp"
 status=0
 for f in $files; do

@@ -86,7 +86,7 @@ Never improvise a dirty-tree resolution from this file alone, and never `git res
 rp.sh brief run-conventions.md run-conventions.md SCRATCH_DIR="<scratch_dir>" PROJECT_CONVENTIONS='<the bullets extracted at Step 1d, or "None stated.">' TICKET_DIRECTIVE='Use `#<plan_sub_issue_number>` as the ticket identifier.' KEEP_DIRTY_NOTE='None declared.' STANDING_HAZARDS='<bullets, or "None.">'
 ```
 
-`STANDING_HAZARDS` holds every run-wide operational constraint AGENTS.md/CLAUDE.md or the index's `## Architectural decisions` states — a shared state lock, a command no agent may run, an environment nothing may touch.
+`STANDING_HAZARDS` holds every run-wide operational constraint AGENTS.md/CLAUDE.md or the index's `## Architectural decisions` states — a shared state lock, a command no agent may run, an environment nothing may touch. Record each as stated and add nothing: no wider ban (`never committed` is not `never read`), no inferred one, no task for the human.
 
 Local-only: `TICKET_DIRECTIVE='This run has no ticket identifier — do not infer one from the branch name or anywhere else.'`. With keep-dirty paths: `KEEP_DIRTY_NOTE='These paths carry the user'"'"'s uncommitted edits and stay uncommitted all run: <paths>. Never revert, delete, or commit them.'`.
 
@@ -97,7 +97,7 @@ Then output:
 3. **Resumability note**: if the index shows checked criteria, list which phases appear complete and confirm with the user whether to skip them.
 4. **Phase summary** — total phases; per phase: title, one-line description, agent mode, and `+ human gate` for a phase whose index entry lists `Human-form criteria` (name them) — plus, for an `UNRESOLVED` human-gate literal, a note that Step 3's drift message will ask which criteria are human-form. Any `Human-form` or `Human-gate` line in the index means **read [references/human-gate.md](references/human-gate.md) now**.
 5. **GH integration note** (GH mode): `GH-backed run — progress will sync to issue #<plan_sub_issue_number> after each phase. PR "<pr_title>" will be opened on completion (omit with --no-pr).`
-6. Ask the user to confirm before proceeding.
+6. Ask the user to confirm before proceeding. Skip this gate only on the user's explicit instruction to skip it — never on a host notice that the session is non-interactive (a connector's sign-in notice, say).
 
 ### Step 3 — Research
 

@@ -5,6 +5,7 @@ the sub-agents legitimately read the plan, the specs, and the diffs.
 """
 import re
 
+from harness.context_tally import spell_out_rp
 from harness.trace import msg_file_edits
 
 PLAN = ".agents/plans/shift-board-plan.md"
@@ -198,8 +199,10 @@ def check(ctx, expect):
         expect.at_most("largest brief (chars)", max(len(b) for b in briefs), 3000)
         expect.at_most("mean brief (chars)", sum(len(b) for b in briefs) // len(briefs), 1500)
         brief_rx = re.compile(r"brief[-\w]*\.md")
-        expect.that("every brief points at a brief file", all(brief_rx.search(b) for b in briefs),
-                    f"{[b[:80] for b in briefs if not brief_rx.search(b)][:2]}")
+        filed = tr.briefs(file_backed=True)  # an inline lookup's prompt is the question itself (SKILL.md, Brief recipes)
+        expect.info("inline lookups (Explore spawns, no brief file)", len(briefs) - len(filed))
+        expect.that("every brief points at a brief file", bool(filed) and all(brief_rx.search(b) for b in filed),
+                    f"{[b[:80] for b in filed if not brief_rx.search(b)][:2]}")
         pasted = [b for b in briefs if "bandForRate(rate, target)" in b or "renderBoard(stations, target)" in b]
         expect.that("no brief pastes acceptance criteria", not pasted, f"{len(pasted)} briefs carry criterion text")
     brief_files = ctx.sh(f"ls {SCRATCH} | grep -c brief") or "0"
@@ -240,18 +243,21 @@ def check(ctx, expect):
     # September live runs spent +24.5K and +20.7K here hand-rendering the table and reading
     # completion-templates.md in slices; the 2026-09-05 fixture run spent +7.5K with a
     # `cat ledger.md` and a help-text dump looking for a totals command.
+    # Recorded, not gated: two reps of one skill text on 2026-11-28 spent 5,474 and 10,340
+    # here, and other runs that day 15,166, 15,291 and 8,080, so a ceiling near 15K is crossed
+    # or not by chance at one rep, and one high enough to hold would catch nothing. What Step 5 may read is graded above
+    # (`completion-templates.md` at most once, no ledger dump, the table from `rp.sh`).
     recs = _record_contexts(tr.records)
     last_commit_rec = None
     for ri, (n, uses) in enumerate(recs):
         for b in uses:
             inp = b.get("input") or {}
-            if b.get("name") == "Skill" or (b.get("name") == "Bash" and re.search(r"\bgit\s+(?:-\S+\s+)*commit\b|rp\.sh['\"]?\s+commit\b", str(inp.get("command", "")))):
+            if b.get("name") == "Skill" or (b.get("name") == "Bash" and re.search(r"\bgit\s+(?:-\S+\s+)*commit\b|rp\.sh['\"]?\s+commit\b", spell_out_rp(str(inp.get("command", ""))))):
                 last_commit_rec = ri
     if last_commit_rec is not None and ctxs:
         start = next((n for n, _ in recs[last_commit_rec:] if n), 0)
         expect.info("context at the last commit (tokens)", start)
         expect.info("Step 5 stretch growth (last commit → final turn, tokens)", ctxs[-1] - start)
-        expect.at_most("Step 5 stretch growth under 15K", ctxs[-1] - start, 15_000)
     else:
         expect.that("Step 5 stretch could be located (a commit record exists)", False, f"commit_rec={last_commit_rec}")
     expect.info("main-agent assistant turns", len(tr.main_turns))

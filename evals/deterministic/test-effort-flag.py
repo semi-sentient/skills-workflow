@@ -17,6 +17,9 @@ with, `subprocess.run` is replaced while the harness builds it; where one calls
 3. An outcome carries the level from the moment a run starts, so a run that fails in
    setup still says what it was launched with. `to_dict`, which is what the `--json`
    result and `.claude/outcome.json` hold, and `Report.baseline` have it.
+   The same case holds the rest of the command: every session, the simulated engineer's
+   included, passes `--strict-mcp-config`, so no MCP server of the account or the machine
+   is loaded, and a fixture's `append_system_prompt` reaches the session under test only.
 4. `run.py` takes the CLI's five level names and no other, prints the level and the
    model in its plan, the model being the one `Runner` starts a session with, and
    refuses `--effort` while
@@ -152,9 +155,9 @@ def main() -> int:
                 lambda: ((cmd := invoked("xhigh", resume="abc")) and option(cmd, "--effort") == "xhigh" and option(cmd, "--resume") == "abc", cmd[3:]))
         attempt("with no level set, the command is the same one less `--effort <level>`: nothing else differs",
                 lambda: ((cmd := invoked(None)) == [w for w in invoked("medium") if w not in ("--effort", "medium")] and "--effort" not in cmd, cmd[3:]))
-        before = ["claude", "-p", "hello", "--output-format", "json", "--setting-sources", "project", "--permission-mode", "bypassPermissions",
+        before = ["claude", "-p", "hello", "--output-format", "json", "--setting-sources", "project", "--strict-mcp-config", "--permission-mode", "bypassPermissions",
                   "--disallowedTools", "WebSearch", "WebFetch", "Artifact", "--model", "claude-opus-5-5"]
-        attempt("…and is word for word the command the harness ran before it had the option", lambda: ((cmd := invoked(None)) == before, cmd))
+        attempt("…and is word for word the command the harness runs without it", lambda: ((cmd := invoked(None)) == before, cmd))
 
         print("a dialogue")
         talk = work / "dialogue"
@@ -173,6 +176,46 @@ def main() -> int:
             return ok, [("simulator" if cmd in simulated else "session", option(cmd, "--effort"), "--resume" in cmd) for cmd in seen]
 
         attempt("every call to the session under test carries the level, the resumed ones too, and the simulated engineer's never does", talked)
+
+        print("what a session is started with besides the level")
+        NOTICE = "This session is non-interactive."
+
+        def surroundings(meta):
+            runner = Runner(workdir=work / "runs")
+            repo = work / "talk-repo"
+            seen = commands(runner_mod, lambda: dialogue.run_dialogue(runner, Fixture("suite", "dialogue", talk, {"max_turns": 2, **meta}), repo, "/skill"))
+            return [cmd for cmd in seen if "--system-prompt" not in cmd], [cmd for cmd in seen if "--system-prompt" in cmd]
+
+        def no_mcp():
+            tested, simulated = surroundings({})
+            return (len(tested) >= 2 and bool(simulated) and any("--resume" in cmd for cmd in tested)
+                    and all("--strict-mcp-config" in cmd and not any(word.startswith("--mcp-config") for word in cmd) for cmd in tested + simulated),
+                    [cmd[3:] for cmd in tested + simulated if "--strict-mcp-config" not in cmd])
+
+        attempt("no session loads an MCP server: the one under test and the simulated engineer both pass `--strict-mcp-config` and no `--mcp-config`", no_mcp)
+
+        def appended():
+            tested, simulated = surroundings({"append_system_prompt": NOTICE})
+            return (len(tested) >= 2 and any("--resume" in cmd for cmd in tested) and bool(simulated)
+                    and all(option(cmd, "--append-system-prompt") == NOTICE for cmd in tested)
+                    and not any("--append-system-prompt" in cmd for cmd in simulated), [option(cmd, "--append-system-prompt") for cmd in tested])
+
+        attempt("a fixture's `append_system_prompt` reaches every call to the session under test, the resumed ones too, and never the simulated engineer", appended)
+        attempt("…and a fixture without one adds no `--append-system-prompt`",
+                lambda: ((got := surroundings({}))[0] and not any("--append-system-prompt" in cmd for cmd in got[0] + got[1]), None))
+
+        bare = work / "single"
+        bare.mkdir()
+
+        def single_call(meta):
+            fx1 = Fixture("suite", "single", bare, {"skill": "commit", **meta})
+            seen = commands(runner_mod, lambda: Runner(workdir=work / "runs").run_one(fx1, Arm("worktree"), 1))
+            return [cmd for cmd in seen if cmd[:2] == ["claude", "-p"]]
+
+        attempt("…and a single-call fixture's reaches its one session through `run_one`",
+                lambda: (len(got := single_call({"append_system_prompt": NOTICE})) == 1 and option(got[0], "--append-system-prompt") == NOTICE, [cmd[3:] for cmd in got]))
+        attempt("…and a key left out, or set to null, adds nothing there either",
+                lambda: (all(len(got := single_call(meta)) == 1 and "--append-system-prompt" not in got[0] for meta in ({}, {"append_system_prompt": None})), None))
 
         print("the record")
         broken = work / "fixture"

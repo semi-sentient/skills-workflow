@@ -113,6 +113,12 @@ class Fixture:
     def max_turns(self) -> int:
         return int(self.meta.get("max_turns", 30))
 
+    @property
+    def append_system_prompt(self) -> str:
+        """Text added to the end of the session's system prompt, for a fixture that must
+        reproduce something a host tells the session (a notice, say). Empty adds nothing."""
+        return str(self.meta.get("append_system_prompt") or "")
+
     def module(self, filename: str):
         path = self.root / filename
         if not path.is_file():
@@ -572,16 +578,25 @@ class Runner:
             ABLATING.reset(composing)
 
     def invoke(
-        self, prompt: str, repo: Path, timeout_s: int, resume: str | None = None
+        self, prompt: str, repo: Path, timeout_s: int, resume: str | None = None,
+        append_system_prompt: str = "",
     ) -> tuple[dict, str]:
         cmd = [
             "claude", "-p", prompt,
             "--output-format", "json",
             "--setting-sources", "project",
+            # No MCP server from the account or the machine. The runs of 2026-11-28 loaded the
+            # operator's connectors: their tool lists and instructions arrived after the first
+            # tool call and again on every resume (about 19K and 17.5K tokens), which put every
+            # context figure out by tens of thousands of tokens, and their sign-in notice told
+            # the session it was non-interactive.
+            "--strict-mcp-config",
             "--permission-mode", "bypassPermissions",
             # Artifact publishes are an outward side effect; an eval must not produce one.
             "--disallowedTools", "WebSearch", "WebFetch", "Artifact",
         ]
+        if append_system_prompt:
+            cmd += ["--append-system-prompt", append_system_prompt]
         if resume:
             cmd += ["--resume", resume]
         if self.model:
@@ -626,7 +641,7 @@ class Runner:
             dialogue, err = run_dialogue(self, fixture, repo, prompt)
             payload = dialogue.payload if dialogue else {}
         else:
-            payload, err = self.invoke(prompt, repo, fixture.timeout_s)
+            payload, err = self.invoke(prompt, repo, fixture.timeout_s, append_system_prompt=fixture.append_system_prompt)
         if err and not payload:
             outcome.error = err
             return outcome
