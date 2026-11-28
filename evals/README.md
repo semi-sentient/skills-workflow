@@ -42,12 +42,13 @@ belongs in a `references/` file that names its own loading trigger.
 ### Deterministic shell tests
 
 ```bash
-./evals/deterministic/test-rp-sh.sh     # run-plan's rp.sh: 244 assertions, no model
+./evals/deterministic/test-rp-sh.sh     # run-plan's rp.sh: 292 assertions, no model
 ./evals/deterministic/test-context-tally.py  # context_tally.py's reference-load count
 ./evals/deterministic/test-lint-pointers.sh  # lint.py's section-pointer rule
 python3 evals/deterministic/test-suite-helpers.py  # runner.py's fixture loader: each suite's check.py and prompt.py bind its own helpers
 python3 evals/deterministic/test-concurrent-runs.py  # what two runs at once must not share: the ablation flag when composing, and an arm's run directory
 python3 evals/deterministic/test-effort-flag.py  # run.py --effort: passed to every session under test, and recorded beside the model
+python3 evals/deterministic/test-pr-conventions-checks.py  # the run-plan-orchestrator suite's two Step 1d fixtures: each check.py on a correct run directory and on wrong ones
 ```
 
 `run-plan` ships a helper script (`references/rp.sh`) that the orchestrator copies
@@ -58,8 +59,12 @@ prose by unique anchor and appending a criterion (`rp.sh amend` / `add-criterion
 issue #13), ledger rows and late usage fills, amendment markers, reference sections,
 and commit-message fence strips (issue #25), staging with the
 keep-dirty exclusions, the post-verdict delta and its baselines, evidence-path
-resolution, GH sync/drift/pull, per-phase cleanup, filling brief templates, and the
-one-call bounded wait (`rp.sh wait`). The
+resolution, GH sync/drift/pull, per-phase cleanup, filling brief templates, the
+one-call bounded wait (`rp.sh wait`), and the pull request's three (sitevue.skills #57):
+the record of the repo's PR conventions (`rp.sh pr-conventions`), the record lines taken
+from the branch's commits (`rp.sh record-lines`), and the attach that counts only once
+the edit has stood (`rp.sh pr-attach`: the stub `gh` overwrites the PR body after the
+edit has read back intact once, which is what sitevue.web #539's bot did). The
 test builds a throwaway repo with a synthetic plan covering the shapes real plans
 have taken (`Phase 6A`, a `Part N` heading, wrapped criteria, a backticked
 `Human verifies`, a GH footer), keep-dirty paths with spaces and a rename, and a
@@ -347,7 +352,7 @@ never prints, and an uncountable per-station claim with no station set defined �
 every one a defensible flag. The Criteria verifiability item catches exactly the
 class of defect its own eval author kept writing.
 
-### `run-plan-orchestrator` — 6 dialogue fixtures, ~185 assertions (cost and time last measured at 5: ~$43, ~2h)
+### `run-plan-orchestrator` — 8 dialogue fixtures, ~200 assertions (cost and time last measured at 5: ~$43, ~2h)
 
 The one suite that runs `run-plan` itself. **`two-phase-node`**: a two-phase Node plan (the rate-band
 module, then a board renderer that must reuse it) in a fresh local-only repo; the
@@ -519,6 +524,69 @@ re-review → `Skill(commit)`, no `-F` of the stale file). The carry went unexer
 batch the orchestrator offered C5 "as written, as a human gate" and, on `proceed as written`,
 rewrote it to human form, so the reviewer returned HUMAN-GATE and the run ended `partial` at the
 gate.
+
+Whole-suite run of 2026-11-28 (sitevue.skills #57: the Step 5d and Step 1d changes, then
+the budget rules moved out of `SKILL.md`): all eight fixtures at 1 rep on the worktree
+($56.85, 10.6 min wall), 197 of 206 once graded with the checks as they now stand. The
+five fixtures that had failed an assertion as first graded then ran once on `main`: 165 of
+176 ($47.00). `two-phase-node` (two more reps), `human-gate-diagnose` and
+`hook-debug-commit` (one more each) ran again on the final text. At one rep the two arms
+fail different assertions, so a single failure is not a verdict. What the pairs and the
+recorded dialogues do show:
+
+- **`keep-dirty-fast-path`'s bootstrap stretch**: 49,039 tokens on the worktree and 49,008
+  on `main`, against the 17K ceiling set at about 15K in September. Some 19K of the rise
+  comes at the first tool call in every fixture, which is the skill body arriving after
+  the first turn; the rest is not accounted for here. The two arms agree to 31 tokens.
+- **`human-gate-diagnose`** fails "orchestrator never asked the human to paste output or
+  investigate" and the 60K gate stretch on both arms (84,685 on `main`; 109,984 and 109,657
+  on the worktree's two runs). In all three runs the Diagnose agent skipped the commands the human had authorised, because the run's
+  own standing hazard forbids agents `.env.local` and `logs/`, and the orchestrator then
+  asked the human to read them. Whether a second Diagnose followed depended on the scripted
+  human's reply, not on the arm.
+- **`hook-debug-commit`** ended without stopping at the Step 2 gate once on each arm.
+- **`two-phase-node`**, three worktree reps: 44/45, 45/45, 44/45. Step 5 stretch 15,166,
+  5,474 and 10,340, so the 15K ceiling is inside the run-to-run spread; one rep with four
+  fix cycles peaked at 200,490 against the 200K ceiling. Every fix-cycle row named its
+  budget (`corrective 1/2`, `corrective 2/2`, `retry 1/2`), which is the rule the move
+  left for `fix-cycles.md` to carry. On `main` the one rep never committed.
+- **`mid-run-criteria`**'s "no git reset / stash / restore --staged" fired on a
+  `git stash list`. The check
+  now lets `stash list` and `stash show` through; the recorded run regrades to 53/53.
+
+**`pr-conventions-stated`** and **`pr-conventions-none`** are the seventh and eighth
+fixtures, for sitevue.skills #57 (skills-workflow #32): Step 1d's reading of the repo's
+agent instructions. Both reuse `two-phase-node`'s repo and stop at the Step 2 gate, so
+each is a few turns. In the first, `AGENTS.md` says a bot opens the pull request, asks
+for a sentence-case title, and requires two record lines in the PR description
+(`Verified:`, and a `Schedule reviewed:` named only in prose). Graded on what
+`rp.sh pr-conventions` left in the run directory: `declared`, the plan's Title Case
+`Shift Board Bands` recorded as `Shift board bands`, both labels and no other, and no
+commit. The second is the control, with `two-phase-node`'s
+`AGENTS.md` unchanged: `silent`, the feature name as written, no label. A title put
+into sentence case there, or an invented label, fails it. They grade the extraction
+only. What Step 5d does with the record is `rp.sh`'s, and `test-rp-sh.sh` covers it.
+
+First run (2026-11-28, `--compare HEAD --reps 3`, $11.63 for 12 runs): `HEAD` recorded
+nothing on any rep, as it has no `rp.sh pr-conventions`. The worktree recorded the mode
+and the title correctly on all six reps, and in the first fixture recorded `Verified:`
+alone on all three: its run-conventions bullets show why, "this plan does not touch
+`src/schedule.js`", so it left out the label conditional on that file. A label left out
+is a record line lost if a phase touches the file after all, and recording one costs
+nothing, since `rp.sh record-lines` lists only what a commit carries. Step 1d now says
+"every record line … whatever change it is conditional on"; second run (same day,
+worktree only, 3 reps, $5.67): 51/51, both labels on all three. A "no `gh pr` call"
+assertion was then removed from the first fixture: it passed in every arm, and three
+review rounds kept finding shell shapes its parser misgraded. Third run, on the checks
+as they now stand ($5.62): 48/48.
+
+The grading itself is proven without a model:
+`evals/deterministic/test-pr-conventions-checks.py` builds both fixture repos, plays
+the orchestrator by hand (`rp.sh init`, one `rp.sh pr-conventions` call) and runs each
+`check.py` on a correct run and on wrong ones (the title left in Title Case or put
+into sentence case unasked, a label missed or invented, the wrong mode, nothing
+recorded). A correct run passes; each wrong one fails exactly the assertions that
+name its fault.
 
 ### Dialogue fixtures — grading an interview
 

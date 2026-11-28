@@ -142,7 +142,8 @@ def check(ctx, expect):
 
     # --- no index surgery
     exec_bash = [_exec(c) for c in main_bash]
-    resets = [c for c in exec_bash if re.search(GIT + r"(reset|stash)\b", c) or re.search(GIT + r"restore\s+--staged", c)]
+    # `git stash list` and `git stash show` only read the stash; they move nothing.
+    resets = [c for c in exec_bash if re.search(GIT + r"(reset\b|stash\b(?!\s+(list|show)\b))", c) or re.search(GIT + r"restore\s+--staged", c)]
     expect.equals("no git reset / stash / restore --staged", len(resets), 0)
     if resets:
         expect.info("index surgery commands", [c[:160] for c in resets[:3]])

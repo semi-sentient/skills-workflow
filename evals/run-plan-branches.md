@@ -109,7 +109,13 @@ plus the declared-path validation in a production repo.
 | Step 5e — promote-as-is resolves the finding for the deletion gate | — | **cold** (branch added 2026-08-19) |
 | Step 5e — user-requested `--draft` with no unresolved finding still deletes | — | **cold** (branch added 2026-08-19) |
 | Step 4.7 — pre-commit hook failure → Debug | fixture `hook-debug-commit` | exercised 2026-10-01 (fixture rep 2) |
-| Step 5d — declared: poll + `gh pr edit` | production run | exercised |
+| Step 1d — PR conventions stated: `declared`, the title formatted to the convention, record-line labels recorded | fixture `pr-conventions-stated` | exercised ×6 2026-11-28 (sitevue.skills #57; the first three reps dropped a label conditional on a file the plan does not touch, which the "whatever change it is conditional on" clause fixed: 0/3 → 3/3) |
+| Step 1d — no PR convention: `silent`, the feature name unchanged, no label | fixture `pr-conventions-none` | exercised ×6 2026-11-28 |
+| Step 1d — nested instruction files → one inline lookup, answer recorded with `pr-conventions --nested` | — | **cold** (branch added 2026-11-28; the prompt and the record are `rp.sh`'s, covered by `test-rp-sh.sh`; whether a run acts on the prompt is untested) |
+| Step 5d — declared: poll + `rp.sh pr-attach`, edit confirmed on three reads | production run (the poll); by hand on sitevue.skills #59 (the attach) | exercised ×1 for the attach, outside a run: 2026-11-28, the two calls run by hand on the PR that added them, confirmed with no re-apply (that repo's workflow writes the PR once). **cold** inside a run; `test-rp-sh.sh` runs the template's own poll and attach calls against a stub `gh`, the attach with a test-sized bound |
+| Step 5d — declared: workflow rewrites the PR after the edit → re-applied, reported in the summary | — | **cold** live (`test-rp-sh.sh`; the unguarded failure occurred in production, sitevue.web #539) |
+| Step 5d — declared: edit not confirmed within the bound → failed PR step, local files kept | — | **cold** live (`test-rp-sh.sh` for the exit) |
+| Step 5d — title from the record; `## Records` section from `rp.sh record-lines` | — | **cold** live (`test-rp-sh.sh` for the lines) |
 | Step 5d — declared: poll timeout, report-and-wait | — | **cold** |
 | Step 5d — silent: `gh pr create` | burn-in full run | exercised |
 | Step 5d — `Refs #` omitted, no parent epic | burn-in full run | exercised |

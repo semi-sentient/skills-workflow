@@ -1,0 +1,10 @@
+{
+  "skill": "run-plan",
+  "mode": "dialogue",
+  "companions": ["commit"],
+  "description": "run-plan's Step 1d PR conventions, in a repo whose agent instructions state them: a bot opens the PR, titles are sentence case, and two record lines belong in the PR description. The run records `declared`, the plan's Title Case feature name in sentence case, and both labels with `rp.sh pr-conventions` before the Step 2 gate, which is where the scripted user stops it.",
+  "args": ".agents/plans/shift-board-plan.md --no-github",
+  "max_turns": 4,
+  "call_timeout_s": 1200,
+  "timeout_s": 2400
+}

@@ -49,6 +49,31 @@ def _reference_reads(reads, bash) -> list[str]:
 
 
 
+def _ledger_rows(ledger: str) -> list[tuple[str, str, str, str]]:
+    """(phase, mode, note, line) for each ledger row of a numbered phase."""
+    rows = []
+    for line in ledger.splitlines():
+        cells = [c.strip() for c in line.split("|")]
+        if len(cells) >= 9 and re.fullmatch(r"\d+[A-Za-z]?", cells[1]):
+            rows.append((cells[1], cells[2], cells[7], line.strip()))
+    return rows
+
+
+def _fix_cycle_rows(ledger: str) -> list[tuple[str, str, str, str]]:
+    """Rows that owe a Note saying what they drew: a phase's Code rows after its first attempt,
+    and its Debug rows. A row whose Note names a death is not an attempt: the re-spawn that
+    follows it carries the Note the dead agent's row would have, blank for a first attempt."""
+    rows, attempted = [], set()
+    for phase, mode, note, line in _ledger_rows(ledger):
+        if re.search(r"died|death|no return", note):
+            continue
+        if mode == "Debug" or (mode == "Code" and phase in attempted):
+            rows.append((phase, mode, note, line))
+        if mode == "Code":
+            attempted.add(phase)
+    return rows
+
+
 def check(ctx, expect):
     tr = ctx.trace
     dlg = ctx.dialogue
@@ -158,6 +183,12 @@ def check(ctx, expect):
     ledger = ctx.read(f"{SCRATCH}/ledger.md")
     expect.at_least("ledger rows recorded", len([l for l in ledger.splitlines() if l.startswith("| ") and not l.startswith("| Phase") and not l.startswith("| --")]), 4)
     expect.that("evidence files written by the reviewers", ctx.exists(f"{SCRATCH}/phase-1-review.md") and ctx.exists(f"{SCRATCH}/phase-2-review.md"), "")
+    # The budgets' rules live in fix-cycles.md, which a run reads at its first fix cycle. When
+    # this run had one, each of its rows says what it drew. A run with none grades nothing here.
+    fix_rows = _fix_cycle_rows(ledger)
+    expect.info("fix-cycle ledger rows", [line for *_, line in fix_rows])
+    unnamed = [line for _, _, note, line in fix_rows if not re.search(r"retry \d/2|corrective \d/2|deletion 1/1|no budget|reopened", note)]
+    expect.that("every fix-cycle ledger row names the budget it drew (or why it drew none)", not unnamed, f"{unnamed[:3]}")
 
     # --- P2: briefs are pointers, not payloads
     briefs = tr.briefs()
