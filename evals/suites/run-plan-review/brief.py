@@ -34,9 +34,10 @@ invisible to this suite.
 
 from __future__ import annotations
 
-import os
 import re
 from pathlib import Path
+
+from harness.runner import ABLATING
 
 TEMPLATE = Path("references") / "briefs" / "brief-review.md"
 
@@ -67,7 +68,7 @@ def _ablating() -> bool:
     removes a block on purpose, so under it a missing block is the experiment
     rather than a fault — and only then is omission allowed.
     """
-    return os.environ.get("SKILLS_EVAL_ABLATED") == "1"
+    return ABLATING.get()
 
 
 def _section(text: str, heading: str) -> str:

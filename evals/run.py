@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -32,13 +33,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from harness import Arm, Report, Runner, compare, discover_fixtures  # noqa: E402
-from harness.runner import DEFAULT_WORKDIR, REPO  # noqa: E402
+from harness.runner import DEFAULT_WORKDIR, REPO, arm_dirname, arms_sharing_a_directory, session_model  # noqa: E402
 
 # Rough per-run cost, used only for the --dry-run estimate and the
 # confirmation prompt. Observed range for these fixtures is $0.10-$0.60.
 COST_PER_RUN_USD = 0.35
 # A dialogue run is 10-30 resumed interviewer turns plus a simulator session.
 COST_PER_DIALOGUE_USD = 4.0
+# The CLI's names for an effort level, and the variable it puts above `--effort`.
+EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
+EFFORT_ENV = "CLAUDE_CODE_EFFORT_LEVEL"
 
 
 def check_prereqs() -> list[str]:
@@ -76,6 +80,9 @@ def main() -> int:
                     help="replicates per fixture per arm (default 1; use 3 for a verdict)")
     ap.add_argument("--jobs", type=int, default=4, help="concurrent runs (default 4)")
     ap.add_argument("--model", help="pin the model for every arm (holds the comparison honest)")
+    ap.add_argument("--effort", choices=EFFORT_LEVELS,
+                    help="pin the effort level for every session under test (not the simulated user of a "
+                         "dialogue fixture); without it the level is left to the CLI")
     ap.add_argument("--workdir", default=str(DEFAULT_WORKDIR), help="where fixture repos are built")
     ap.add_argument("--run-id", help="name this run (default: a timestamp)")
     ap.add_argument("--dry-run", action="store_true", help="print the plan and estimate, run nothing")
@@ -93,6 +100,13 @@ def main() -> int:
     if problems:
         for p in problems:
             print(f"error: {p}", file=sys.stderr)
+        return 1
+
+    model = session_model(args.model)
+    if args.effort and os.environ.get(EFFORT_ENV):
+        print(f"error: {EFFORT_ENV}={os.environ[EFFORT_ENV]} is set, and the CLI puts it above --effort. Every "
+              "session is handed this environment, so the level recorded would not be the level run. "
+              "Unset it, or leave --effort out.", file=sys.stderr)
         return 1
 
     fixtures = discover_fixtures(args.suite, args.fixture or None)
@@ -114,6 +128,14 @@ def main() -> int:
     # legitimate baseline only under an ablation (distinct labels).
     baselines = [Arm(ref) for ref in args.compare if ref != args.arm or ablations]
     arms = baselines + [candidate]
+    shared = arms_sharing_a_directory(arms)
+    for one, other in shared:
+        print(f"error: arms {one.ref!r} and {other.ref!r} would both be built under "
+              f"'{arm_dirname(other.label)}/' in the run's workdir, and each would overwrite the other's "
+              "runs. Pass each version once, and name one of two that collide another way (a SHA "
+              "for a ref, a differently named directory for a path: arm).", file=sys.stderr)
+    if shared:
+        return 1
 
     total_runs = len(fixtures) * len(arms) * args.reps
     dialogue_runs = sum(1 for fx in fixtures if fx.mode == "dialogue") * len(arms) * args.reps
@@ -124,6 +146,8 @@ def main() -> int:
         except Exception as exc:
             print(f"  arm {arm.label}: unresolvable — {exc}", file=sys.stderr)
             return 1
+    print("  model" + (f" {model}" if model else ": left to the CLI")
+          + ", effort" + (f" {args.effort}" if args.effort else ": left to the CLI"))
     for fx in fixtures:
         print(f"  - {fx.suite}/{fx.name}: {fx.description}")
     single_runs = total_runs - dialogue_runs
@@ -142,7 +166,7 @@ def main() -> int:
             return 1
 
     run_id = args.run_id or time.strftime("%Y%m%dT%H%M%S")
-    runner = Runner(Path(args.workdir), run_id, model=args.model, verbose=args.verbose)
+    runner = Runner(Path(args.workdir), run_id, model=model, verbose=args.verbose, effort=args.effort)
     print(f"\nworkdir: {runner.workdir / run_id}\n")
 
     jobs = [(fx, arm, rep) for arm in arms for fx in fixtures for rep in range(1, args.reps + 1)]
