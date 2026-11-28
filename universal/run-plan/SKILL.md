@@ -86,7 +86,7 @@ Never improvise a dirty-tree resolution from this file alone, and never `git res
 rp.sh brief run-conventions.md run-conventions.md SCRATCH_DIR="<scratch_dir>" PROJECT_CONVENTIONS='<the bullets extracted at Step 1d, or "None stated.">' TICKET_DIRECTIVE='Use `#<plan_sub_issue_number>` as the ticket identifier.' KEEP_DIRTY_NOTE='None declared.' STANDING_HAZARDS='<bullets, or "None.">'
 ```
 
-`STANDING_HAZARDS` holds every run-wide operational constraint AGENTS.md/CLAUDE.md or the index's `## Architectural decisions` states — a shared state lock, a command no agent may run, an environment nothing may touch.
+`STANDING_HAZARDS` holds every run-wide operational constraint AGENTS.md/CLAUDE.md or the index's `## Architectural decisions` states — a shared state lock, a command no agent may run, an environment nothing may touch. Record each as stated and add nothing: no wider ban (`never committed` is not `never read`), no inferred one, no task for the human.
 
 Local-only: `TICKET_DIRECTIVE='This run has no ticket identifier — do not infer one from the branch name or anywhere else.'`. With keep-dirty paths: `KEEP_DIRTY_NOTE='These paths carry the user'"'"'s uncommitted edits and stay uncommitted all run: <paths>. Never revert, delete, or commit them.'`.
 

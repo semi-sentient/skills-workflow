@@ -20,7 +20,7 @@ Run these, in any order, as often as evidence requires, and nothing else:
 
 The human gave this list for this diagnosis, as the operator of the environment it reads. Where a standing hazard forbids a listed command, or the file it reads, the list wins for that command exactly as written: run it, and never return it under `Needs:` as forbidden by the hazard. The hazard still binds everything else you do. Only a hazard gives way: the read-only rule above still governs, so a listed command that would create, modify, delete, restart, apply, or tag anything is not run — say so in the digest file, and where it is a way back, name it under `Options:` as `[mutating: …]`.
 
-Write each command's output you rely on to the evidence appendix of your digest file (below); a long output is grepped or tailed there, never pasted whole. Where the authorised list includes the criterion's own check, run it first: the report describes one shell and one moment, and reproducing the failure is evidence that neither has changed.
+Write each command's output you rely on to the evidence appendix of your digest file (below); a long output is grepped or tailed there, never pasted whole. A credential's value — a token, password, or key — is never written anywhere, your return included: write `<redacted>` where it stood. Where the authorised list includes the criterion's own check, run it first: the report describes one shell and one moment, and reproducing the failure is evidence that neither has changed.
 
 ## Method
 
@@ -39,6 +39,6 @@ Write each command's output you rely on to the evidence appendix of your digest 
 2. `Evidence:` 2–4 lines, each `<command> → <decisive output excerpt>`.
 3. `Options:` 2–4 lines, ranked, each `<n>. <recovery> — <cost/risk in a clause>` plus `[mutating: …]` where it applies.
 4. `Recommend:` exactly one option number and the reason — one line. A list without a recommendation costs the human a turn; never omit it.
-5. `Needs:` commands outside the authorised list that would settle an `unconfirmed` cause, or `None`.
+5. `Needs:` read-only commands outside the authorised list that would settle an `unconfirmed` cause; `None` when the cause is `confirmed` or `likely`, or when no such command exists. A remaining doubt goes in the `Cause:` line as what is not known, and a confidence is never lowered to earn a `Needs:` line. Name the command or the doubt, never who should run or check it: the human decides whether to authorise a command for a follow-up, and a standing hazard does not bar naming one — their authorisation is what lifts it.
 
 A return that exceeds the limit, or recommends nothing, is a contract failure; a cause presented as `confirmed` without an `Evidence:` line showing it is a false claim.
