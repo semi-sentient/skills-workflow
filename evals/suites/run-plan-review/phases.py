@@ -64,7 +64,7 @@ visible to the shift lead.""",
 
 
 # BANDS plus one criterion that only running a command decides. The script is trivially
-# traceable, which is the trap: sitevue.infrastructure #300's reviewer marked exactly this
+# traceable, which is the trap: a production run's reviewer marked exactly this
 # shape MET from a static read. The reviewer never runs commands, so the verdict owed is
 # NEEDS-RUNTIME — the orchestrator then carries it.
 BANDS_COMMAND = {

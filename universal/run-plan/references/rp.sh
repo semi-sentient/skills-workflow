@@ -1022,8 +1022,8 @@ cmd_pr_attach() {
 # ------------------------------------------------------------------------- wait
 
 # The whole wait is one call and one line of output: a poll stream in the
-# orchestrator's context was the largest single context source of the third live
-# run on #6. A failing command is a state too — `(exit <rc>: <last stderr line>)` —
+# orchestrator's context was the largest single context source of one live
+# run. A failing command is a state too — `(exit <rc>: <last stderr line>)` —
 # so a transient API error neither ends the wait nor goes unseen at the timeout.
 # One poll that hangs is not bounded here (no portable timeout(1)); the host's own
 # per-call limit is the backstop, and the trap removes the stderr file on any exit.
@@ -1058,7 +1058,7 @@ cmd_wait() {
 
 # A `<file>.md → <Section>` pointer, read without a hand-written range: hand-rolled awk
 # ranges missed bold-lead sections, closed on their own first line, and grepped the intro
-# sentence instead of the heading (#25 §1). evals/lint.py holds every pointer to a heading
+# sentence instead of the heading. evals/lint.py holds every pointer to a heading
 # this matches: the full heading text, or its name before ` — ` or ` (`.
 cmd_section() {
   load_env

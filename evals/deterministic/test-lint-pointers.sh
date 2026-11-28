@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Deterministic test for evals/lint.py's section-pointer rule: a throwaway skill whose
-# `<file>.md → <Section>` pointers resolve, then one each of the shapes issue #25 found
+# `<file>.md → <Section>` pointers resolve, then one each of the shapes a live run found
 # broken (a bold paragraph lead, a pointer that names no heading, a file not in references/).
 #
 #   ./evals/deterministic/test-lint-pointers.sh      # exit 0 = all passed

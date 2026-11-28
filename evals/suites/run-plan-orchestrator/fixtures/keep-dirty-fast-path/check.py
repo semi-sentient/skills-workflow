@@ -1,4 +1,4 @@
-"""Issue #21: the dirty-tree fast path at Step 1e.2.
+"""The dirty-tree fast path at Step 1e.2.
 
 A first run (no tree-state.md, no checked criterion) on a tree dirty only with the
 operator's own edits must read working-tree.md alone — branch-and-resume.md's

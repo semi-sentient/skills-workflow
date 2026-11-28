@@ -33,9 +33,9 @@ def strip_heredocs(cmd: str) -> str:
 
 def msg_file_edits(trace: "Trace") -> list[str]:
     """Main-agent edits to a run-plan phase commit-message file: only Code agents (sidechains)
-    author or maintain it (sitevue.infrastructure #300 sed-edited one after the final review).
+    author or maintain it (a production run's orchestrator sed-edited one after the final review).
     Step 4 item 7's fence strip is `rp.sh strip-fences`, which is neither form below; a hand
-    `sed -i '/^```/d'` strip counts, since it also deletes a fence inside the body (#25)."""
+    `sed -i '/^```/d'` strip counts, since it also deletes a fence inside the body."""
     out = []
     for c in trace.tool_calls(main_only=True):
         if c.name in ("Write", "Edit") and c.path.endswith("-commit-msg.md"):
@@ -181,7 +181,8 @@ class Trace:
 
     def briefs(self) -> list[str]:
         """The prompt handed to each sub-agent, in spawn order (main agent only).
-        After #6 these are one-line pointers; the brief content is in `authored_briefs`."""
+        Since the briefs moved to files these are one-line pointers; the brief content is in
+        `authored_briefs`."""
         return [str(c.input.get("prompt", "")) for c in self.agent_calls()]
 
     def authored_briefs(self) -> list[tuple[str, int]]:

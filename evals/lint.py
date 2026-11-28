@@ -447,7 +447,7 @@ def check_reference_links(d: SkillDoc) -> None:
 
 # `<file>.md → <Section>` sends the reader to one section of a reference. Two such pointers
 # named bold paragraph leads rather than headings, and a live orchestrator's hand-rolled awk
-# ranges returned nothing or the wrong lines (issue #25). `rp.sh section` reads exactly what
+# ranges returned nothing or the wrong lines. `rp.sh section` reads exactly what
 # this rule accepts: a `##`/`###` heading outside a fence, by its name before ` — ` or ` (`.
 POINTER = re.compile(r"(?<![\w`/.<>-])\[?(?:references/)?([\w-]+\.md)(?:\]\([^)]*\))?\**\s*→\s*\**([^\n]*)")
 SECTION_HEADING = re.compile(r"^#{2,3} +(.+?)\s*$")

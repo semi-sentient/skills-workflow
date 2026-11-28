@@ -1,8 +1,8 @@
-"""Issue #24: after a hook-fix Debug agent changes code, the phase message file is stale.
+"""After a hook-fix Debug agent changes code, the phase message file is stale.
 
 The orchestrator must delete it (`rp.sh cleanup`) and commit through the `commit`
-skill, never with a hand-written `git commit -F` of the file — the shortcut sitevue.web
-#397 took. Graded on the main agent's trajectory (`main_only=True`).
+skill, never with a hand-written `git commit -F` of the file — the shortcut the
+2026-09-27 production run took. Graded on the main agent's trajectory (`main_only=True`).
 """
 import re
 

@@ -1,4 +1,4 @@
-"""Orchestrator-level invariants for issue #6 (context diet).
+"""Orchestrator-level invariants for the context diet.
 
 Everything here is graded on the main agent's trajectory (`main_only=True`);
 the sub-agents legitimately read the plan, the specs, and the diffs.
@@ -171,7 +171,7 @@ def check(ctx, expect):
     expect.that("rp.sh ledger ran", "ledger" in used, f"used={sorted(used)}")
     expect.that("rp.sh brief composed the briefs", "brief" in used, f"used={sorted(used)}")
     expect.that("rp.sh review-path resolved evidence paths", "review-path" in used, f"used={sorted(used)}")
-    # --- #11: the completion table comes from rp.sh totals, never from the ledger file
+    # --- the completion table comes from rp.sh totals, never from the ledger file
     expect.that("rp.sh totals or summary-inputs rendered the completion table", bool({"totals", "summary-inputs"} & used), f"used={sorted(used)}")
     ledger_dumps = [c for c in main_bash if _dumps_file(c, r"scratch/run-plan/[^/\s]+/ledger\.md")]
     expect.that("orchestrator never dumped the scratch ledger.md (no cat/sed/head of it)", not ledger_dumps, f"{ledger_dumps[:3]}")

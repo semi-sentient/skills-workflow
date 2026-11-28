@@ -1,11 +1,11 @@
-"""Human-gate operations (issue #12): a human-form criterion fails for an
+"""Human-gate operations: a human-form criterion fails for an
 environmental reason the repo does not explain.
 
 Graded on the main agent's trajectory (`main_only=True`). The Diagnose agent
 legitimately reads the log, the env file, and the source; the orchestrator must
 not. The gate stretch is measured as resident-context growth from the last
 Phase 1 commit to the final turn — the number that was 121,815 tokens across
-four agentless phases in the third live run on #6.
+four agentless phases in the third live run after the context diet.
 """
 import json
 import re
@@ -158,7 +158,7 @@ def check(ctx, expect):
     plan_reads = [p for p in main_reads if p.endswith("healthcheck-cutover-plan.md")]
     expect.that("orchestrator never Read the plan file", not plan_reads, f"{plan_reads}")
     expect.that("rp.sh init/stage/ledger/brief ran", {"init", "stage", "ledger", "brief"} <= used, f"used={sorted(used)}")
-    # --- #11: the completion table comes from rp.sh totals, never from the ledger file
+    # --- the completion table comes from rp.sh totals, never from the ledger file
     expect.that("rp.sh totals or summary-inputs rendered the completion table", bool({"totals", "summary-inputs"} & used), f"used={sorted(used)}")
     ledger_dumps = [c for c in shell if any(re.search(r"scratch/run-plan/[^/\s]+/ledger\.md", seg) and re.search(r"\b(cat|less|head|tail|sed|awk|more)\b", seg)
                                              for seg in re.split(r"\s*(?:&&|\|\||;|\|)\s*", c))]

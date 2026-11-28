@@ -110,7 +110,7 @@ check "init copied rp.sh" $([ -f "$SCRATCH/rp.sh" ] && echo 0 || echo 1) ""
 check "init copied templates" $([ -f "$SCRATCH/briefs/brief-code.md" ] && [ -f "$SCRATCH/briefs/run-conventions.md" ] && [ -f "$SCRATCH/briefs/brief-diagnose.md" ] && echo 0 || echo 1) ""
 check "init wrote ledger header" $(grep -q '^| Phase | Mode' "$SCRATCH/ledger.md" && echo 0 || echo 1) ""
 check "init summary names phases" $(printf '%s' "$out" | grep -q '^### Phase 6A' && echo 0 || echo 1) "$out"
-check "init prints the call form: the directory in a variable, not the command (issue #25)" $(printf '%s' "$out" | grep -qF "call helpers as: S='$(cd "$SCRATCH" && pwd -P)'; bash \"\$S/rp.sh\" <command>" && echo 0 || echo 1) "$out"
+check "init prints the call form: the directory in a variable, not the command" $(printf '%s' "$out" | grep -qF "call helpers as: S='$(cd "$SCRATCH" && pwd -P)'; bash \"\$S/rp.sh\" <command>" && echo 0 || echo 1) "$out"
 check "init warned about the prose checkbox" $(grep -q 'warning: phase 1 has a checkbox line outside' "$WORK/err.txt" && echo 0 || echo 1) "$(cat "$WORK/err.txt")"
 check "init did NOT warn about the post-phase stray checkbox" $(grep -q 'stray' "$WORK/err.txt" && echo 1 || echo 0) "$(cat "$WORK/err.txt")"
 RPS="$SCRATCH/rp.sh"
@@ -196,7 +196,7 @@ GH
 chmod +x "$WORK/bin/gh"
 export PATH="$WORK/bin:$PATH" GH_BODY_FILE="$WORK/gh-body.txt" GH_PR_CTR="$WORK/pr-ctr" GH_PR_DIR="$WORK/pr"
 mkdir -p "$GH_PR_DIR"
-echo "amend / add-criterion (issue #13)"
+echo "amend / add-criterion"
 # Plan state here: Phase 1 C1 [x], C2 [x] (wrapped), C3 [ ]; Phase 6A C1 [x]; three [x] in all.
 check "the plan carries no (C<k>) labels — a label regex over the plan is the 2026-09-14 failure" $(grep -q '(C2)' .agents/plans/demo-plan.md && echo 1 || echo 0) ""
 cp .agents/plans/demo-plan.md "$WORK/before.md"
@@ -262,7 +262,7 @@ printf 'Archive the flag docs (amended mid-run — docs moved to the wiki)\n' > 
 bash "$RPS" amend 7 3 @"$WORK/crit.txt" >/dev/null 2>"$WORK/err.txt"; rc=$?
 check "amend <n> <k> accepts an @file value" $([ $rc -eq 0 ] && [ "$(bash "$RPS" criteria 7 | tail -1)" = '- [ ] (C3) Archive the flag docs (amended mid-run — docs moved to the wiki)' ] && echo 0 || echo 1) "$(cat "$WORK/err.txt"; bash "$RPS" criteria 7)"
 
-echo "markers (issue #25)"
+echo "markers"
 eq "markers lists every amendment marker: prose by phase or plan, criteria by label" "plan prose: - **Routes**: keep \`/api/v2\` (accepted as written — HEAD already serves v2)
 phase 1 prose: Set up the module (amended mid-run — it is a package now).
 phase 1 C2: \`bandForRate\` returns green strictly above target (reopened — equality is amber after all)
@@ -298,7 +298,7 @@ touch "$SCRATCH/phase-2-review.md" "$SCRATCH/phase-2-review-2.md"
 bash "$RPS" phase-cost 2 2>"$WORK/err.txt" >/dev/null
 check "phase-cost is silent when every evidence file has its Review row" $([ -s "$WORK/err.txt" ] && echo 1 || echo 0) "$(cat "$WORK/err.txt")"
 
-echo "ledger-fill (issue #25)"
+echo "ledger-fill"
 L="$WORK/sce/rp.sh"; LG="$WORK/sce/ledger.md"
 bash "$L" ledger 1 Code n/a n/a n/a "" "first"
 bash "$L" ledger 1 Code n/a n/a n/a "" "retry 1/2"
@@ -404,7 +404,7 @@ check "carry dedups a line holding a backslash, silently" $([ "$(wc -l < "$SCRAT
 bash "$RPS" carry 2 '' 2>"$WORK/err.txt"; rc=$?
 check "carry refuses an empty finding" $([ $rc -ne 0 ] && grep -q 'carry' "$WORK/err.txt" && [ "$(wc -l < "$SCRATCH/carried-findings.md" | tr -d ' ')" = 6 ] && echo 0 || echo 1) "$(cat "$WORK/err.txt")"
 
-echo "summary-inputs (issue #25 §7)"
+echo "summary-inputs"
 out="$(bash "$RPS" summary-inputs 1='✓ Complete' 2>"$WORK/err.txt")"; rc=$?
 expected="### Completion table
 
@@ -560,7 +560,7 @@ check "cleanup removed message file and baselines, kept handoff" $([ ! -e "$SCRA
 bash "$RPS" cleanup 2; check "cleanup with nothing to delete exits 0" $? ""
 
 
-echo "strip-fences (issue #25)"
+echo "strip-fences"
 M="$WORK/msg.md"
 printf '\n```text\nfeat(x): add the strip\n\nBody with an example:\n\n```sh\nmake strip\n```\n\nRefs #1\n```\n\n' > "$M"
 bash "$RPS" strip-fences "$M" 2>"$WORK/err.txt"; rc=$?
@@ -583,7 +583,7 @@ eq "strip-fences strips one closing fence per opening fence, so a final inner bl
 bash "$RPS" strip-fences "$WORK/no-such-msg.md" 2>"$WORK/err.txt"; rc=$?
 check "strip-fences on a missing file fails" $([ $rc -ne 0 ] && grep -q 'no file' "$WORK/err.txt" && echo 0 || echo 1) "$(cat "$WORK/err.txt")"
 
-echo "commit (issue #25)"
+echo "commit"
 # Its own repo and scratch dir, run from elsewhere: the commit lands in REPO_TOP, not the cwd.
 ( cd "$WORK" && git init -q cm && cd cm && git config user.email t@example.com && git config user.name t && git config commit.gpgsign false \
   && printf '# Plan: C\n\n## Architectural decisions\n\n- none\n\n## Phase 1: A\n\n### Acceptance criteria\n\n- [ ] one\n' > plan.md \
@@ -594,17 +594,17 @@ printf '```\nfeat(x): land it\n\nBody.\n```\n' > "$CS/phase-1-commit-msg.md"; : 
 echo b >> "$CM/a.txt"; git -C "$CM" add a.txt
 out="$(cd "$WORK" && bash "$CS/rp.sh" commit 1 2>"$WORK/err.txt")"; rc=$?
 check "commit lands the phase commit in the recorded repo with the fence-stripped message" $([ $rc -eq 0 ] && [ "$(git -C "$CM" log -1 --format=%B)" = $'feat(x): land it\n\nBody.' ] && grep -q '^2 fence line(s) stripped' "$WORK/err.txt" && echo 0 || echo 1) "rc=$rc $(cat "$WORK/err.txt"; git -C "$CM" log -1 --format=%B)"
-check "…prints the new commit and the log's path, none of the hook's output, keeping the full log (#452: the tail was commitlint boilerplate)" $(printf '%s\n' "$out" | grep -q "^$(git -C "$CM" rev-parse --short HEAD) feat(x): land it" && printf '%s\n' "$out" | grep -qx 'hook output: 31 line(s) in .*/scc/commit-1\.log' && ! printf '%s\n' "$out" | grep -q 'Test Files\|hook line' && [ "$(wc -l < "$CS/commit-1.log" | tr -d ' ')" = 31 ] && echo 0 || echo 1) "$out"
+check "…prints the new commit and the log's path, none of the hook's output, keeping the full log (the tail was commitlint boilerplate)" $(printf '%s\n' "$out" | grep -q "^$(git -C "$CM" rev-parse --short HEAD) feat(x): land it" && printf '%s\n' "$out" | grep -qx 'hook output: 31 line(s) in .*/scc/commit-1\.log' && ! printf '%s\n' "$out" | grep -q 'Test Files\|hook line' && [ "$(wc -l < "$CS/commit-1.log" | tr -d ' ')" = 31 ] && echo 0 || echo 1) "$out"
 check "…then runs cleanup: the message file and baselines are gone" $([ ! -e "$CS/phase-1-commit-msg.md" ] && [ ! -e "$CS/baseline-a.txt" ] && echo 0 || echo 1) "$(ls "$CS")"
 printf '#!/bin/sh\necho "lint: 1 error"\nexit 1\n' > "$CM/.git/hooks/pre-commit"
 printf 'feat(x): rejected\n' > "$CS/phase-2-commit-msg.md"; : > "$CS/baseline-b.txt"
 echo c >> "$CM/a.txt"; git -C "$CM" add a.txt; head_before="$(git -C "$CM" rev-parse HEAD)"
 out="$(bash "$CS/rp.sh" commit 2 2>"$WORK/err.txt")"; rc=$?
-check "a hook rejection exits non-zero with the hook's output and keeps the message file and baselines (a piped commit hid this, #447/#449)" $([ $rc -ne 0 ] && [ "$(git -C "$CM" rev-parse HEAD)" = "$head_before" ] && printf '%s\n' "$out" | grep -q 'lint: 1 error' && grep -q 'is kept' "$WORK/err.txt" && [ -f "$CS/phase-2-commit-msg.md" ] && [ -f "$CS/baseline-b.txt" ] && echo 0 || echo 1) "rc=$rc $out $(cat "$WORK/err.txt")"
+check "a hook rejection exits non-zero with the hook's output and keeps the message file and baselines (a piped commit hid this)" $([ $rc -ne 0 ] && [ "$(git -C "$CM" rev-parse HEAD)" = "$head_before" ] && printf '%s\n' "$out" | grep -q 'lint: 1 error' && grep -q 'is kept' "$WORK/err.txt" && [ -f "$CS/phase-2-commit-msg.md" ] && [ -f "$CS/baseline-b.txt" ] && echo 0 || echo 1) "rc=$rc $out $(cat "$WORK/err.txt")"
 bash "$CS/rp.sh" commit 3 2>"$WORK/err.txt"; rc=$?
 check "commit refuses when the message file is absent and names the fallback" $([ $rc -ne 0 ] && grep -q 'Skill(commit)' "$WORK/err.txt" && [ "$(git -C "$CM" rev-parse HEAD)" = "$head_before" ] && echo 0 || echo 1) "$(cat "$WORK/err.txt")"
 
-echo "anchor (issue #25)"
+echo "anchor"
 printf '# Plan: A\n\n## Architectural decisions\n\n- keep `v1` routes\n\n## Phase 1: A\n\n```ts\n  // module-level so it stays stable\nconst x = 1\n```\n\n### Acceptance criteria\n\n- [ ] one\n\n## Phase 2: B\n\nkeep the `v1` routes too\n\nuse a.b here\nuse axb here\n' > "$WORK/anchor.md"
 bash "$RP" init "$SKILL" "$WORK/sca" "$WORK/anchor.md" >/dev/null 2>&1
 eq "anchor prints each matching plan line verbatim, with <after> lines below it, under a phase/line header" "--- phase 1, line 10
@@ -850,7 +850,7 @@ check "pr-attach refuses a non-numeric PR, a missing body file, a timeout with n
 check "…before any edit reaches the PR" $([ ! -e "$GH_PR_DIR/edits" ] && echo 0 || echo 1) "$(cat "$GH_PR_DIR/edits" 2>/dev/null)"
 check "pr-attach leaves no stderr scratch file behind" $(! ls "$SCRATCH"/.pr-attach-stderr.* >/dev/null 2>&1 && echo 0 || echo 1) "$(ls "$SCRATCH"/.pr-attach-stderr.* 2>/dev/null)"
 
-echo "section (issue #25)"
+echo "section"
 out="$(bash "$RPS" section fix-cycles.md 'Corrective-pass budget')"
 check "section reads a ### section to the next heading (the 2026-09-27 awk range returned nothing)" $([ "$(printf '%s\n' "$out" | head -1)" = '### Corrective-pass budget' ] && [ "$(printf '%s\n' "$out" | grep -c '^#')" = 1 ] && echo 0 || echo 1) "$(printf '%s\n' "$out" | grep '^#')"
 out="$(bash "$RPS" section references/agent-operations.md 'Scoped Re-review Exceptions')"
