@@ -6,7 +6,12 @@ run-plan's references, including the three the 2026-09-27 tally missed:
 a path held in a shell variable and sliced with `sed -n "$n,$((n+45))p" $F`, a combined
 `cat a.md b.md`, a heredoc that names a reference without reading it, and the
 `rp.sh section` reader that replaces the hand-written slices — called directly or, as the
-2026-10-17 run did, through a shell wrapper.
+2026-10-17 run did, through a shell wrapper. Then the helper called through a variable that
+holds the script's path (`R="$S/rp.sh"; bash "$R" stage`), which the orchestrator fixtures'
+checks read through `Trace`, and the other readings those checks share: the line that opens
+a heredoc is shell and its body is not, an inline lookup has no brief file, a brief filled in
+the same call as `rp.sh add-criterion` counts as composed after it only past the add, and a
+helper call chained on a heredoc's opening line leaves the command plain shell.
 
     ./evals/deterministic/test-context-tally.py      # exit 0 = all passed
 """
@@ -14,12 +19,16 @@ a path held in a shell variable and sliced with `sed -n "$n,$((n+45))p" $F`, a c
 from __future__ import annotations
 
 import json
+import re
 import sys
 import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
-from context_tally import brief_kind, tally  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from context_tally import brief_kind, spell_out_rp, tally  # noqa: E402
+from harness.runner import discover_fixtures  # noqa: E402
+from harness.trace import Trace, strip_heredocs  # noqa: E402
 
 REFERENCES_DIR = Path(__file__).resolve().parents[2] / "universal" / "run-plan" / "references"
 
@@ -108,7 +117,8 @@ def main() -> int:
 
     # The Step 5 stretch starts at the last commit; a fast-path commit is `rp.sh commit`,
     # called directly or through a wrapper (review F7).
-    for label, cmd in (("directly", "bash s/rp.sh commit 2"), ("through a wrapper", "R() { bash s/rp.sh \"$@\"; }; R commit 2")):
+    for label, cmd in (("directly", "bash s/rp.sh commit 2"), ("through a wrapper", "R() { bash s/rp.sh \"$@\"; }; R commit 2"),
+                       ("through a variable holding the script's path", "S=s; R=\"$S/rp.sh\"; bash \"$R\" commit 2")):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "c.jsonl"
             with p.open("w", encoding="utf-8") as fh:
@@ -117,6 +127,67 @@ def main() -> int:
                     fh.write(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": f"c{i}", "content": "x"}]}}) + "\n")
             stretch = tally(p)["step5_stretch_tokens"]
         check(f"an rp.sh commit called {label} starts the Step 5 stretch", stretch == 4000, stretch)
+
+    # A variable holding the script's path, quoted where it is called: a run of 2026-11-28 made
+    # every helper call that way, and five assertions of a correct run failed for not seeing them.
+    used_rx = re.compile(r"rp\.sh['\"]?\s+([a-z-]+)")  # the reading the orchestrator fixtures' checks share
+    samples = (
+        ('S=s; R="$S/rp.sh"; bash "$R" stage && bash "$R" tick 1 1 2', {"stage", "tick"}),
+        ("R=s/rp.sh; bash $R review-path 1", {"review-path"}),
+        ("R='s/rp.sh' && bash \"${R}\" ledger 1 Code 1 2 3; EV=$(bash \"$R\" review-path 1)", {"ledger", "review-path"}),
+        ("S=s\nR=\"$S/rp.sh\"\nbash \"$R\" ledger 1 Code 1 2 3\nbash ${R} stage", {"ledger", "stage"}),  # that run's shape: a newline ends the assignment
+        ("cat > s/notes.md <<'EOF'\nnext: rp.sh add-criterion 1\nR=s/rp.sh\nEOF\nbash s/rp.sh stage", {"stage"}),  # a heredoc ending on such a line keeps its terminator
+        ('S=s; bash "$S/rp.sh" stage', {"stage"}),                      # a variable holding the directory: unchanged
+        ('R="$S/rp.sh"; test -f "$R" && ls -l "$R"; echo "$R" > f', set()),  # the path named, the helper not called
+        ('S=s; R="$S/notes.sh"; bash "$R" stage', set()),               # a variable holding another script
+    )
+    got = [set(used_rx.findall(strip_heredocs(spell_out_rp(cmd)))) for cmd, _ in samples]  # as a check reads it: heredoc bodies out
+    check("a helper call through a variable holding the script's path is read as `rp.sh <command>`, quoted or not; a path only named is not a call",
+          got == [want for _, want in samples], got)
+    opened = "git commit -q -F - <<'EOF' && bash s/rp.sh carry 1 'NEEDS-RUNTIME C5'\nfeat: Add bands\n\nnext: rp.sh add-criterion 1\nEOF"
+    check("the line that opens a heredoc is shell and is read; the body below it is not (a run of 2026-11-28 committed and carried on that line)",
+          set(used_rx.findall(strip_heredocs(opened))) == {"carry"}, strip_heredocs(opened))
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d) / "v.jsonl"
+        transcript(p, [("Bash", {"command": samples[0][0]}, 10)])
+        calls = Trace.load(p).tool_calls("Bash", main_only=True)
+    check("…and `Trace` hands every check the command spelled out, keeping the text as written in `input`",
+          len(calls) == 1 and set(used_rx.findall(calls[0].command)) == {"stage", "tick"} and calls[0].input["command"] == samples[0][0],
+          [c.command for c in calls])
+
+    # Two readings the orchestrator fixtures' checks make of a run's spawns and briefs.
+    spawns = [("Agent", {"subagent_type": "Explore", "prompt": "In src/, which export style do the modules use? Return the complete answer in eight lines or fewer; write nothing."}, 10),
+              ("Agent", {"subagent_type": "general-purpose", "prompt": "You are the Code agent for Phase 1 of a plan run. Read `s/phase-1-brief-code.md` in full."}, 10),
+              ("Agent", {"subagent_type": "general-purpose", "prompt": "Implement bandForRate(rate, target) in src/bands.js."}, 10)]
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d) / "s.jsonl"
+        transcript(p, spawns)
+        tr = Trace.load(p)
+    check("an inline lookup (an `Explore` spawn) is left out of the spawns held to a brief file, and no other spawn is",
+          len(tr.briefs()) == 3 and tr.briefs(file_backed=True) == [spawns[1][1]["prompt"], spawns[2][1]["prompt"]], tr.briefs(file_backed=True))
+
+    (mid_run,) = discover_fixtures("run-plan-orchestrator", ["mid-run-criteria"])
+    mid_run_check = mid_run.module("check.py")
+    composed_after = mid_run_check.composed_after
+    plain = [mid_run_check.plain_shell(cmd) for cmd in (
+        "python3 - <<'PY' && bash \"$S/rp.sh\" extract 1\nopen('board-lines-plan.md', 'w')\nPY",  # a hand edit, a helper call chained on its opening line
+        "cat > memo.md <<'EOF'\nlater: rp.sh add-criterion 1\nEOF",                                # a memo that mentions the helper
+        "sed -i '' 's/a/b/' board-lines-plan.md",
+        "bash s/rp.sh stage && git diff --cached --stat",                                          # a helper call
+    )]
+    check("the hand-edit and dump checks still cover a command whose only helper call is chained on a heredoc's opening line",
+          plain == [True, True, True, False], plain)
+    code = r"rp\.sh['\"]?\s+brief\s+brief-code\.md\s+\S*phase-1-brief-code"
+    reopen = [("Bash", {"command": "bash s/rp.sh brief brief-code.md phase-1-brief-code.md X=1"}, 10),                                    # 0: the first attempt's brief
+              ("Bash", {"command": "bash s/rp.sh brief brief-code.md phase-1-brief-code-9.md X=1 && bash s/rp.sh add-criterion 1 @f"}, 10),  # 1: filled before the add, same call
+              ("Bash", {"command": "bash s/rp.sh add-criterion 1 @f && bash s/rp.sh brief brief-code.md phase-1-brief-code-2.md X=1"}, 10),  # 2: filled after it, same call
+              ("Bash", {"command": "bash s/rp.sh brief brief-code.md phase-1-brief-code-3.md X=1"}, 10)]                                  # 3: a later call
+    with tempfile.TemporaryDirectory() as d:
+        for add_at, want in ((2, [2, 3]), (1, [2, 3]), (None, [])):
+            p = Path(d) / f"r{add_at}.jsonl"
+            transcript(p, reopen)
+            got = [c.index for c in composed_after(Trace.load(p).tool_calls("Bash", main_only=True), add_at, code)]
+            check(f"with `add-criterion` at call {add_at}, the briefs composed after it are those of calls {want}: the same call counts only past the add", got == want, got)
 
     print(f"\n{passed} passed, {failed} failed")
     return 1 if failed else 0

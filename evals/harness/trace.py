@@ -18,17 +18,21 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-# Mirrors context_tally.py's brief_kind(); duplicated so trace.py stays import-free.
+from .context_tally import spell_out_rp
+
+# Mirrors context_tally.py's brief_kind().
 _RP_BRIEF = re.compile(r'rp\.sh["\']?\s+brief\b')
 _HEREDOC_BRIEF = re.compile(r"(?:(?:cat|tee|printf|echo)\b[^\n|]*>{1,2}\s*['\"]?\S*brief\S*)|(?:<<-?\s*['\"]?\w+['\"]?\s*>{1,2}\s*['\"]?\S*brief\S*)")
 
-_HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n.*?\n\1\s*(?=\n|$)", re.S)
+_HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?([^\n]*)\n.*?\n\1\s*(?=\n|$)", re.S)
 
 
 def strip_heredocs(cmd: str) -> str:
     """The command with heredoc bodies removed: a note or brief written by heredoc that
-    *mentions* a command is not a call to it."""
-    return _HEREDOC.sub("<<HEREDOC", cmd)
+    *mentions* a command is not a call to it. The rest of the line that opens the heredoc is
+    kept: it is shell, and a run of 2026-11-28 committed and carried on it
+    (`git commit -F - <<'EOF' && … rp.sh carry …`, the message below)."""
+    return _HEREDOC.sub(r"<<HEREDOC\2", cmd)
 
 
 def msg_file_edits(trace: "Trace") -> list[str]:
@@ -79,7 +83,12 @@ class ToolCall:
 
     @property
     def command(self) -> str:
-        return str(self.input.get("command", ""))
+        """A Bash call's command, with a call to the run-plan helper through a shell function
+        or a variable written as `rp.sh <command>`, so that every check reading it for
+        `rp.sh stage` and the like sees the call however the run spelled it (and a `;` closing
+        such a variable's assignment before its newline). The text as the run wrote it is
+        `input["command"]`."""
+        return spell_out_rp(str(self.input.get("command", "")))
 
     @property
     def path(self) -> str:
@@ -179,11 +188,13 @@ class Trace:
     def subagents(self) -> list[str]:
         return [str(c.input.get("subagent_type", "")) for c in self.agent_calls()]
 
-    def briefs(self) -> list[str]:
+    def briefs(self, file_backed: bool = False) -> list[str]:
         """The prompt handed to each sub-agent, in spawn order (main agent only).
         Since the briefs moved to files these are one-line pointers; the brief content is in
-        `authored_briefs`."""
-        return [str(c.input.get("prompt", "")) for c in self.agent_calls()]
+        `authored_briefs`. `file_backed` leaves out run-plan's inline lookups: an `Explore`
+        spawn has no brief file, and its prompt is the question itself."""
+        return [str(c.input.get("prompt", "")) for c in self.agent_calls()
+                if not (file_backed and str(c.input.get("subagent_type", "")) == "Explore")]
 
     def authored_briefs(self) -> list[tuple[str, int]]:
         """Each brief the main agent wrote, as (kind, tool-input chars): 'template' for

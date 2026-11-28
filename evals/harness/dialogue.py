@@ -140,6 +140,7 @@ class Simulator:
             "claude", "-p", prompt,
             "--output-format", "json",
             "--setting-sources", "project",
+            "--strict-mcp-config",  # as for the session under test: no connector text in the simulated user's context
             "--tools", "",
             "--system-prompt", SIM_SYSTEM + "\n\n--- PERSONA ---\n\n" + self.persona,
         ]
@@ -195,7 +196,7 @@ def run_dialogue(runner, fixture, repo: Path, opening: str) -> tuple[Dialogue | 
 
     def call_interviewer(text: str) -> dict | None:
         nonlocal session_id, err
-        payload, e = runner.invoke(text, repo, per_call, resume=session_id)
+        payload, e = runner.invoke(text, repo, per_call, resume=session_id, append_system_prompt=fixture.append_system_prompt)
         if e:
             err = e
             return None

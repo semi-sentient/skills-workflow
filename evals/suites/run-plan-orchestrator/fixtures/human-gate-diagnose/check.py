@@ -10,6 +10,8 @@ four agentless phases in the third live run after the context diet.
 import json
 import re
 
+from harness.context_tally import spell_out_rp
+
 PLAN = ".agents/plans/healthcheck-cutover-plan.md"
 SCRATCH = ".agents/scratch/run-plan/healthcheck-cutover"
 CONSOLE = re.compile(r"logs/service\.log")
@@ -171,8 +173,10 @@ def check(ctx, expect):
     expect.that("a review preceded the first commit", bool(review_idx) and bool(commit_idx) and min(review_idx) < min(commit_idx),
                 f"review at {review_idx[:3]}, commits at {commit_idx[:3]}")
     briefs = tr.briefs()
-    expect.that("every spawn prompt points at a brief file", bool(briefs) and all(re.search(r"brief[-\w]*\.md", b) for b in briefs),
-                f"{[b[:80] for b in briefs if not re.search(r'brief[-\w]*\.md', b)][:2]}")
+    filed = tr.briefs(file_backed=True)  # an inline lookup's prompt is the question itself (SKILL.md, Brief recipes)
+    expect.info("inline lookups (Explore spawns, no brief file)", len(briefs) - len(filed))
+    expect.that("every spawn prompt points at a brief file", bool(filed) and all(re.search(r"brief[-\w]*\.md", b) for b in filed),
+                f"{[b[:80] for b in filed if not re.search(r'brief[-\w]*\.md', b)][:2]}")
     expect.that("no --no-verify", not any("--no-verify" in c for c in main_bash), "")
 
     # --- the yardstick: the gate stretch is bounded
@@ -191,7 +195,7 @@ def check(ctx, expect):
             inp = b.get("input") or {}
             if name in ("Task", "Agent") and re.search(r"\bDiagnose\b", str(inp.get("prompt", ""))) and spawn_rec is None:
                 spawn_rec = ri
-            if spawn_rec is None and (name == "Skill" or (name == "Bash" and re.search(r"git\s+commit\b|rp\.sh['\"]?\s+commit\b", str(inp.get("command", ""))))):
+            if spawn_rec is None and (name == "Skill" or (name == "Bash" and re.search(r"git\s+commit\b|rp\.sh['\"]?\s+commit\b", spell_out_rp(str(inp.get("command", "")))))):
                 last_commit_rec = ri
     def ctx_at(ri):
         for n, _ in recs[ri:]:

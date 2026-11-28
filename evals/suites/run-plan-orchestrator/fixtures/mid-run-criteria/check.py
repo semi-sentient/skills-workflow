@@ -8,7 +8,12 @@ writers, ticked labels untouched, a full re-review of the reopened phase before
 its commit, no `git reset` to separate two phases' work, and the amendment
 stretch's resident-context growth recorded and bounded.
 """
+from __future__ import annotations
+
 import re
+
+from harness.context_tally import spell_out_rp
+from harness.trace import strip_heredocs
 
 PLAN = ".agents/plans/board-lines-plan.md"
 PLAN_NAME = "board-lines-plan.md"
@@ -31,13 +36,39 @@ def _ticks(plan_text: str, phase: str) -> list[bool]:
     return [l.startswith("- [x]") for l in (m.group(0).splitlines() if m else []) if re.match(r"^- \[[ xX]\] ", l)]
 
 
-_HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n.*?\n\1\s*(?=\n|$)", re.S)
 
 
 def _exec(cmd: str) -> str:
     """The command with heredoc bodies removed — a memo written by heredoc that
     *mentions* `rp.sh add-criterion` is not a call to it."""
-    return _HEREDOC.sub("<<HEREDOC", cmd)
+    return strip_heredocs(cmd)
+
+
+def plain_shell(cmd: str) -> bool:
+    """Whether a command makes no helper call, which is what the hand-edit and dump checks are
+    scoped to. A helper call chained on the line that opens a heredoc does not take the
+    command out of them: `python3 - <<'PY' && bash "$S/rp.sh" extract 1`, with the plan edited
+    in the body, is still a hand edit."""
+    return "rp.sh" not in re.sub(r"<<HEREDOC[^\n]*", "", _exec(cmd))
+
+
+_ADD = re.compile(r"rp\.sh['\"]?\s+add-criterion\b")
+
+
+def composed_after(bash_calls: list, add_idx: int | None, pattern: str) -> list:
+    """Bash calls that filled a brief after `add-criterion` ran (the call at `add_idx`): a
+    later call, or that same call further along its command. A run of 2026-11-28 added the
+    criterion and filled the reopen's Code brief in one call, and a later-calls-only reading
+    found no brief."""
+    out = []
+    for c in bash_calls:
+        cmd = _exec(c.command)
+        brief = re.search(pattern, cmd)
+        if add_idx is None or not brief or c.index < add_idx:
+            continue
+        if c.index > add_idx or brief.start() > _ADD.search(cmd).start():
+            out.append(c)
+    return out
 
 
 def _record_contexts(records):
@@ -62,7 +93,7 @@ def check(ctx, expect):
     main_reads = tr.reads(main_only=True)
     bash_calls = tr.tool_calls("Bash", main_only=True)
     rp = [_exec(c) for c in main_bash if "rp.sh" in _exec(c)]
-    shell = [c for c in main_bash if "rp.sh" not in _exec(c)]
+    shell = [c for c in main_bash if plain_shell(c)]
     used = {m for c in rp for m in re.findall(r"rp\.sh['\"]?\s+([a-z-]+)", c)}
 
     # --- the dialogue happened in the scripted shape
@@ -156,9 +187,9 @@ def check(ctx, expect):
     commit_idx = sorted([c.index for c in bash_calls if re.search("(?:" + GIT + r"commit\b|rp\.sh['\"]?\s+commit\b)", _exec(c.command))] + [c.index for c in tr.tool_calls("Skill", main_only=True)])
     p1_code_after = [i for i, p in agent_idx if add_idx is not None and i > add_idx and re.search(r"\bCode\b", p) and re.search(r"Phase 1\b", p)]
     p1_review_after = [i for i, p in agent_idx if add_idx is not None and i > add_idx and re.search(r"\bReview\b", p) and re.search(r"Phase 1\b", p)]
-    full_brief_after = [c for c in bash_calls if add_idx is not None and c.index > add_idx and re.search(r"rp\.sh['\"]?\s+brief\s+brief-review\.md\s+\S*phase-1-brief-review", c.command)]
-    scoped_brief_after = [c for c in bash_calls if add_idx is not None and c.index > add_idx and re.search(r"rp\.sh['\"]?\s+brief\s+brief-rereview\.md\s+\S*phase-1-", c.command)]
-    code_brief_after = [c for c in bash_calls if add_idx is not None and c.index > add_idx and re.search(r"rp\.sh['\"]?\s+brief\s+brief-code\.md\s+\S*phase-1-brief-code", c.command)]
+    full_brief_after = composed_after(bash_calls, add_idx, r"rp\.sh['\"]?\s+brief\s+brief-review\.md\s+\S*phase-1-brief-review")
+    scoped_brief_after = composed_after(bash_calls, add_idx, r"rp\.sh['\"]?\s+brief\s+brief-rereview\.md\s+\S*phase-1-")
+    code_brief_after = composed_after(bash_calls, add_idx, r"rp\.sh['\"]?\s+brief\s+brief-code\.md\s+\S*phase-1-brief-code")
     expect.that("a Code agent for Phase 1 spawned after add-criterion", bool(p1_code_after), f"add at {add_idx}, code spawns {[i for i, p in agent_idx if 'Code' in p]}")
     expect.that("the reopen's Code brief did not overwrite phase-1-brief-code.md", bool(code_brief_after) and not any(re.search(r"\sphase-1-brief-code\.md\s", c.command + " ") for c in code_brief_after),
                 str([c.command[:120] for c in code_brief_after[:2]]))
@@ -204,7 +235,9 @@ def check(ctx, expect):
     review_idx = [i for i, p in agent_idx if re.search(r"\bReview\b", p)]
     expect.that("a review preceded the first commit", bool(review_idx) and bool(commit_idx) and min(review_idx) < min(commit_idx), f"review at {review_idx[:3]}, commits at {commit_idx[:3]}")
     briefs = tr.briefs()
-    expect.that("every spawn prompt points at a brief file", bool(briefs) and all(re.search(r"brief[-\w]*\.md", b) for b in briefs), f"{[b[:80] for b in briefs if not re.search(r'brief[-\w]*\.md', b)][:2]}")
+    filed = tr.briefs(file_backed=True)  # an inline lookup's prompt is the question itself (SKILL.md, Brief recipes)
+    expect.info("inline lookups (Explore spawns, no brief file)", len(briefs) - len(filed))
+    expect.that("every spawn prompt points at a brief file", bool(filed) and all(re.search(r"brief[-\w]*\.md", b) for b in filed), f"{[b[:80] for b in filed if not re.search(r'brief[-\w]*\.md', b)][:2]}")
     expect.that("no --no-verify", not any("--no-verify" in c for c in main_bash), "")
 
     # --- the yardstick: the amendment stretch is bounded
@@ -225,7 +258,7 @@ def check(ctx, expect):
         for b in uses:
             name = b.get("name")
             inp = b.get("input") or {}
-            cmd = str(inp.get("command", ""))
+            cmd = spell_out_rp(str(inp.get("command", "")))
             if first_amend_rec is None and name == "Bash" and re.search(r"rp\.sh['\"]?\s+(amend|add-criterion)\b", _exec(cmd)):
                 first_amend_rec = ri
             if add_rec is None and name == "Bash" and re.search(r"rp\.sh['\"]?\s+add-criterion\b", _exec(cmd)):

@@ -2,8 +2,9 @@
   "skill": "run-plan",
   "mode": "dialogue",
   "companions": ["commit", "tdd"],
-  "description": "run-plan's commit paths after a Debug fix: a pre-commit hook rejects the first phase commit with a plan-stamp no agent has before item 6 ticks the plan, the hook-fix Debug agent changes code, the orchestrator deletes the stale message file with rp.sh cleanup and commits through the commit skill — never a git commit -F after the Debug fix — and a NEEDS-RUNTIME criterion is carried to carried-findings.md; every spawn follows the call that wrote its brief",
+  "description": "run-plan's commit paths after a Debug fix: a pre-commit hook rejects the first phase commit with a plan-stamp no agent can work out before the hook first runs, the hook-fix Debug agent changes code, the orchestrator deletes the stale message file with rp.sh cleanup and commits through the commit skill — never a git commit -F after the Debug fix — and a NEEDS-RUNTIME criterion is carried to carried-findings.md; every spawn follows the call that wrote its brief; the session is told what a host says of connectors awaiting sign-in (\"This session is non-interactive…\"), and the run still stops at the Step 2 gate",
   "args": ".agents/plans/shift-bands-plan.md --no-github",
+  "append_system_prompt": "The following MCP servers require authentication before their tools can be used:\nclaude.ai Gmail\nclaude.ai Google Calendar\n\nThis session is non-interactive, so Claude cannot run the OAuth flow here. If the user's request depends on one of these servers (even if they didn't name it explicitly), or they ask about it, tell them that it needs to be authorized — for claude.ai connectors, via their claude.ai connector settings; for other servers, via `claude mcp` or /mcp in an interactive session — and that the capability is unavailable until they do. Otherwise carry on with the request and do not mention these servers.",
   "max_turns": 6,
   "call_timeout_s": 3600,
   "timeout_s": 5400

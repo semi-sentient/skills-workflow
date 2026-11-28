@@ -57,7 +57,7 @@ RP_SECTION = re.compile(r"rp\.sh[\"']?\s+section\s+[\"']?(?:references/)?([\w-]+
 REFERENCE_VAR = re.compile(r"\b([A-Za-z_]\w*)=([\"']?)([^\s\"';&|]*references/[\w-]+\.md)\2")
 REFERENCES_DIR = Path(__file__).resolve().parents[2] / "universal" / "run-plan" / "references"
 # A name the command binds to the helper: `R() { bash $S/rp.sh "$@"; }`, `function R { … }`,
-# or `R="bash $S/rp.sh"` (which zsh cannot run, but bash can).
+# `R="bash $S/rp.sh"` (which zsh cannot run, but bash can), or `R="$S/rp.sh"` for `bash "$R" …`.
 RP_WRAPPER = re.compile(
     r"(?:\bfunction\s+([A-Za-z_]\w*)\s*(?:\(\))?\s*\{|\b([A-Za-z_]\w*)\s*\(\)\s*\{)(?:\$\{[^}]*\}|[^}])*\brp\.sh\b"
     r"|\b([A-Za-z_]\w*)=(?:([\"'])[^\"'\n]*\brp\.sh\4|[^\s\"';&|]*\brp\.sh)(?=[\s;&|)]|$)"
@@ -69,10 +69,16 @@ def spell_out_rp(command: str) -> str:
 
     The 2026-10-17 run called the helper as `R section …` and `R brief …` through a shell
     function, and its three section reads went uncounted. A function is called by its bare
-    name, a variable only as `$NAME` or `${NAME}`."""
+    name, a variable only as `$NAME` or `${NAME}`. The variable may hold the script's path
+    alone and be quoted where it is called (`R="$S/rp.sh"; bash "$R" stage`): a run of
+    2026-11-28 called every command that way, and the checks saw none of them. That run
+    ended the assignment with a newline, which a reading of `rp.sh <word>` runs across, so
+    the assignment is closed with a `;` before its newline. No line is joined or split."""
     for fn, fn2, var, _ in RP_WRAPPER.findall(command):
         call = (r"(?<![\w$/.-])" + (fn or fn2) + r"\b(?!\s*\(\))") if (fn or fn2) else (r"\$\{" + var + r"\}|\$" + var + r"\b")
-        command = re.sub(r"(?:" + call + r")(?=\s+[a-z][a-z-]*\b)", "rp.sh", command)
+        command = re.sub(r"(?:" + call + r")(?=[\"']?\s+[a-z][a-z-]*\b)", "rp.sh", command)
+        if var:
+            command = re.sub(r"(\b" + var + r"=(?:[\"'][^\"'\n]*\brp\.sh[\"']|[^\s\"';&|]*\brp\.sh))[ \t]*\n", r"\1;\n", command)
     return command
 
 

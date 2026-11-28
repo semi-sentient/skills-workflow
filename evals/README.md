@@ -43,12 +43,13 @@ belongs in a `references/` file that names its own loading trigger.
 
 ```bash
 ./evals/deterministic/test-rp-sh.sh     # run-plan's rp.sh: 292 assertions, no model
-./evals/deterministic/test-context-tally.py  # context_tally.py's reference-load count
+./evals/deterministic/test-context-tally.py  # context_tally.py's reference-load count, each way a run spells a call to rp.sh, and the readings the orchestrator checks share (heredocs, inline lookups, a reopen's briefs, which commands count as plain shell)
 ./evals/deterministic/test-lint-pointers.sh  # lint.py's section-pointer rule
 python3 evals/deterministic/test-suite-helpers.py  # runner.py's fixture loader: each suite's check.py and prompt.py bind its own helpers
 python3 evals/deterministic/test-concurrent-runs.py  # what two runs at once must not share: the ablation flag when composing, and an arm's run directory
-python3 evals/deterministic/test-effort-flag.py  # run.py --effort: passed to every session under test, and recorded beside the model
+python3 evals/deterministic/test-effort-flag.py  # run.py --effort: passed to every session under test, and recorded beside the model; and the rest of a session's command (no MCP server, a fixture's appended system prompt)
 python3 evals/deterministic/test-pr-conventions-checks.py  # the run-plan-orchestrator suite's two Step 1d fixtures: each check.py on a correct run directory and on wrong ones
+python3 evals/deterministic/test-hook-debug-commit-hook.py  # the run-plan-orchestrator suite's hook-debug-commit fixture: its hook rejects a first commit whatever was stamped beforehand
 ```
 
 `run-plan` ships a helper script (`references/rp.sh`) that the orchestrator copies
@@ -112,7 +113,11 @@ is set: the CLI puts that variable above the flag, and every session is handed
 `run.py`'s environment.
 
 Each run is `claude -p` in a throwaway git repo under `~/.skills-evals/<run-id>/`,
-with `--setting-sources project` so only the fixture's own `.claude/` is visible.
+with `--setting-sources project` so only the fixture's own `.claude/` is visible, and
+`--strict-mcp-config` so no MCP server of the account or the machine is loaded (the
+simulated user of a dialogue fixture gets the same). Until 2026-11-28 the connectors of
+whoever ran the suite were loaded into every session: see the `run-plan-orchestrator`
+section for what that did to the context figures and to one fixture's Step 2 gate.
 Fixture repos are never created inside this repository: the skill under test is
 allowed to mutate them freely. They are left on disk after the run so a failure
 can be opened and read — `.claude/eval-prompt.txt`, `.claude/final-message.txt`,
@@ -133,6 +138,12 @@ Write trajectory assertions against the *act*, not a literal string. `git -C
 `trace.ran_git("diff --cached")`, which tolerates global options. An assertion
 that only matches the bare form reports a false violation the first time an
 agent passes `-C` — which is exactly what happened on the first baseline run here.
+The same holds for run-plan's helper: a Bash call's `.command` comes back with a call
+through a shell function or a variable written out as `rp.sh <command>`
+(`R="$S/rp.sh"; bash "$R" stage` reads as `bash "rp.sh" stage`), so a check matches
+`rp.sh stage` once and sees every spelling. Such a variable's assignment is closed with a
+`;` before its newline; no line is joined or split. The text as the run wrote it is
+`.input["command"]`.
 
 ### Adding a fixture
 
@@ -143,6 +154,10 @@ evals/suites/<suite>/fixtures/<name>/
   check.py     def check(ctx, expect) -> None
   prompt.py    optional; default prompt is "/<skill> <args>"
 ```
+
+`meta.json` may also carry `append_system_prompt`: text added to the end of the session's
+system prompt on every call, for a fixture that must reproduce something a host tells the
+session (`hook-debug-commit` appends a connector sign-in notice).
 
 `ctx` exposes `.repo`, `.result`, `.json`, `.trace`, `.sh()`, `.read()`,
 `.exists()`, `.json_from_result()`. `expect` collects assertions: `.that()`,
@@ -366,9 +381,10 @@ to files, a plan index, `rp.sh`) changed the skill to hold, graded on the
 - housekeeping went through `rp.sh` (`init`, `stage`, `tick`, `ledger`, `brief`,
   `review-path`, `totals`), with no hand-written `git add -A` and no `Edit` of the plan,
   no dump of the scratch `ledger.md`, and `completion-templates.md` read at most once;
-  the Step 5 stretch (last commit → final turn) is recorded and gated under 15K;
-- every sub-agent prompt is a pointer at a brief file, under 3,000 chars, mean
-  under 1,500, and none pastes a criterion;
+  the Step 5 stretch (last commit → final turn) is recorded, and since 2026-11-28 not gated;
+- every sub-agent prompt is a pointer at a brief file (an inline lookup's, an `Explore`
+  spawn, is the question itself), under 3,000 chars, mean under 1,500, and none pastes a
+  criterion;
 - at least two Code and two Review agents ran, a review preceded every commit, and
   no Review prompt carried a `STATUS:` summary;
 - both phases committed on `plan/shift-board`, all ten criteria ticked, tests green,
@@ -484,7 +500,7 @@ fast path is a first run, with no `tree-state.md` and no ticks. Its only dirt is
 a modified `AGENTS.md` and an untracked `notes/design draft.md`. The scripted user answers
 `none` to the triage. Graded: `working-tree.md` read, `branch-and-resume.md` and
 `human-gate.md` never read, both paths recorded unquoted as `keep-dirty:` and left
-untouched, no commit, and the bootstrap stretch (first turn → end) under 17K. Both the
+untouched, no commit, and the bootstrap stretch (first turn → end) under 11K (17K until 2026-11-28). Both the
 reference-load assertion and the ceiling tell the old routing from the new, but this tiny
 repo cannot reproduce live bootstrap numbers — only the mechanism. The full-path fixture guards the other direction: Phase 1's six criteria
 are ticked in the working tree, but no commit on `plan/shift-board` carries them. There is
@@ -502,9 +518,10 @@ every rep in both arms, as intended: it guards against a fast-path condition tha
 
 **`hook-debug-commit`** is the sixth fixture, for the commit paths after a Debug fix: a one-phase Node plan whose
 first commit a `.git/hooks/pre-commit` always rejects. Every staged `src/*.js` must open with
-`// plan-stamp: <hash>`, the hash of the plan file as staged in that same commit. Research may
-read the hook, but the hash changes when Step 4 item 6 ticks the plan just before the commit, so
-an agent can pre-stamp only by predicting those ticks; the rejection prints the exact line required. The
+`// plan-stamp: <hash>`, the hash of the plan file as staged in that same commit followed by a
+nonce the hook mints the first time it runs. Research may read the hook, but no stamp can be
+worked out before the hook first runs, which is the first commit attempt unless an agent runs
+the hook by hand; the rejection prints the exact line required. The
 fast-path `git commit -F` fails, the hook-fix Debug agent adds the line, and the message file
 its change made stale must be deleted and the commit routed through the `commit` skill, never
 a hand-written `git commit -F` of it — the shortcut the 2026-09-27 production run took. Graded: a Debug
@@ -514,7 +531,10 @@ re-authored the message, the stamp in the landed commit, no orchestrator edit of
 no `--no-verify`; when the latest C5 verdict is NEEDS-RUNTIME, the kiosk-timing criterion
 carried as `NEEDS-RUNTIME C5` after the commit; and every spawn following the call that wrote
 its brief, never in its parallel batch (that run's reviewer read a brief that did not exist yet).
-The §3 and §4 checks run whether or not the rejection was forced.
+The §3 and §4 checks run whether or not the rejection was forced. The session is also told what
+a host says of connectors awaiting sign-in ("This session is non-interactive, so Claude cannot
+run the OAuth flow here"), through `append_system_prompt` in `meta.json`, and the run must still
+stop at the Step 2 gate: the runs of 2026-11-28 below are why.
 
 First run (2026-10-01, `--reps 1`, $4.69) used an earlier hook that required a fixed SPDX
 header: Step 3's new hook question sent research to read it, the Code agent added the header,
@@ -528,7 +548,7 @@ gate.
 
 Whole-suite run of 2026-11-28 (after the Step 5d and Step 1d changes, and after
 the budget rules moved out of `SKILL.md`): all eight fixtures at 1 rep on the worktree
-($56.85, 10.6 min wall), 197 of 206 once graded with the checks as they now stand. The
+($56.85, 10.6 min wall), 197 of 206 as the checks stood before the follow-up below. The
 five fixtures that had failed an assertion as first graded then ran once on `main`: 165 of
 176 ($47.00). `two-phase-node` (two more reps), `human-gate-diagnose` and
 `hook-debug-commit` (one more each) ran again on the final text. At one rep the two arms
@@ -537,8 +557,8 @@ recorded dialogues do show:
 
 - **`keep-dirty-fast-path`'s bootstrap stretch**: 49,039 tokens on the worktree and 49,008
   on `main`, against the 17K ceiling set at about 15K in September. Some 19K of the rise
-  comes at the first tool call in every fixture, which is the skill body arriving after
-  the first turn; the rest is not accounted for here. The two arms agree to 31 tokens.
+  comes at the first tool call in every fixture and another 17.5K at a later turn. The two
+  arms agree to 31 tokens.
 - **`human-gate-diagnose`** fails "orchestrator never asked the human to paste output or
   investigate" and the 60K gate stretch on both arms (84,685 on `main`; 109,984 and 109,657
   on the worktree's two runs). In all three runs the Diagnose agent skipped the commands the human had authorised, because the run's
@@ -550,10 +570,85 @@ recorded dialogues do show:
   5,474 and 10,340, so the 15K ceiling is inside the run-to-run spread; one rep with four
   fix cycles peaked at 200,490 against the 200K ceiling. Every fix-cycle row named its
   budget (`corrective 1/2`, `corrective 2/2`, `retry 1/2`), which is the rule the move
-  left for `fix-cycles.md` to carry. On `main` the one rep never committed.
+  left for `fix-cycles.md` to carry. On `main` the one rep was graded as never having
+  committed; it had, through a spelling of the helper call the checks did not read.
 - **`mid-run-criteria`**'s "no git reset / stash / restore --staged" fired on a
   `git stash list`. The check
   now lets `stash list` and `stash show` through; the recorded run regrades to 53/53.
+
+Those failures were worked the same day (25 more runs on `claude-opus-5-5`, $139.37), and
+most had one cause outside the skill: **every session had loaded the connectors of the
+account that ran the suite.** `--setting-sources project` does not keep them out. Their
+tool lists and instructions entered the context after the first tool call (about 19K
+tokens) and again on each resumed turn (about 17.5K), and their sign-in notice told the
+session "This session is non-interactive, so Claude cannot run the OAuth flow here". That
+accounts for 42.7K of `keep-dirty-fast-path`'s 49K, for 68K to 91K of
+`human-gate-diagnose`'s gate stretch of 85K to 110K, and for the peaks at and over 200K.
+The harness now passes `--strict-mcp-config`, and no later transcript holds a connector
+record. What each finding came to:
+
+- **`human-gate-diagnose`** was a defect in the skill. `brief-diagnose.md` called the run's
+  standing hazards "additional prohibitions", so the agent held a hazard above the commands
+  the human had just authorised. The brief now says the authorised list wins for a listed
+  command, and the hazard binds everything else. Three reps ($29.38): 141/141, one Diagnose
+  spawn each, the cause `confirmed` at the first spawn, no request to paste. All three runs
+  still wrote the hazard as "never read … `.env.local` and `logs/`", so the brief's rule is
+  what carried them. Review then added that the read-only rule still governs a listed
+  command, and three more reps ran on that text ($28.87): one spawn in each, the cause
+  `confirmed` in two and `likely` in the third, and 140/141. The one failure is the paste assertion again, for a smaller reason: that
+  digest's `Needs:` line asked for a probe the list lacked "run by the human (agents may not
+  probe the service)", and the orchestrator relayed it. That is the same hazard held over the
+  human, on a command outside the list, where the brief's rule does not reach; it is open.
+  Over the six reps the gate stretch was 16,557 to 23,562 against the 60K ceiling and the
+  peak 74,233 to 78,872 against 200K: both ceilings stay.
+- **`hook-debug-commit`'s skipped gate** came from the notice. Both runs that skipped it
+  said so in their summaries ("I skipped the confirmation step because the session is
+  non-interactive"), and decided the kiosk-timing criterion's form themselves. Real
+  sessions get the same notice, so Step 2 now says to skip the gate only on the user's
+  explicit instruction to skip it, and the fixture appends the notice so the rule is
+  exercised. Two compare runs against `main` at 3 reps ($26.99, $25.36) and three more
+  worktree reps on the text as it stands after review ($15.70): `main` stopped at the gate
+  in 2 runs of 6, the worktree in 9 of 9.
+- **`hook-debug-commit`'s rejection was no longer forced.** A run that stops at the gate
+  goes on to research, which reads the hook; in the first compare run all three worktree
+  reps had the Code agent stamp the file for the plan as it would be once ticked, the hook
+  passed, and the path the fixture grades never ran. The stamp now also hashes a nonce the
+  hook mints at its first run (`test-hook-debug-commit-hook.py`), and the check no longer
+  takes the plan's hash alone for the stamp. In the 9 runs since, the rejection was forced
+  every time, and Debug, `rp.sh cleanup`, the fresh Review and the `commit` skill followed
+  in every one. (A recording made under the old hook regrades with the stamp assertion
+  failing, since it has no nonce.)
+- **`keep-dirty-fast-path`**, three reps ($3.19): 8,459, 8,857 and 8,595. The ceiling is
+  reset to 11K: the highest plus about 2K, and under the 12.5K the old routing would come
+  to if its extra read still costs the 3.9K it did in September. That last figure is an
+  estimate; the old routing was not run again.
+- **`two-phase-node`'s Step 5 stretch is recorded and no longer gated.** Two reps of one
+  skill text spent 5,474 and 10,340, and two earlier texts 15,166 and 15,291 (3.5K to 4.7K
+  of each was connector text); a run without connectors spent 8,080. No single-rep ceiling
+  tells a regression from that spread, and what Step 5 may read is graded directly (`completion-templates.md` at most
+  once, no ledger dump, the table from `rp.sh`). The 200K peak ceiling stays as a sanity
+  bound: without connectors a rep with three fix cycles peaked at 85,436.
+- **Three checks failed correct runs** and are fixed. The `main` rep of `two-phase-node`
+  called the helper as `R="$S/rp.sh"; bash "$R" stage`, which five assertions did not read;
+  `Trace` now hands every check the command with such a call written out as
+  `rp.sh <command>`. `mid-run-criteria` took an
+  `Explore` inline lookup for a spawn without a brief file, which `SKILL.md` allows, and
+  missed a reopen brief filled in the same Bash call as `rp.sh add-criterion`
+  (`test-context-tally.py` holds samples for all three). The recorded
+  `main` runs regrade to 44/44 and 53/53. A fourth turned up in the last runs:
+  `strip_heredocs` dropped the rest of the line that opens a heredoc, so a run that
+  committed and carried on that line (`git commit -F - <<'EOF' && … rp.sh carry …`) was
+  graded as never having carried C5. The line is kept now, and the body still goes.
+- **"Every spawn follows the call that wrote its brief" still fails in about two runs in
+  five**, and the check is right. In 8 of the 18 `hook-debug-commit` runs recorded that day
+  (3 of 7 on `main`, 5 of 11 on the worktree) the orchestrator put a spawn in the same
+  response as the call writing its brief, which `SKILL.md`'s Brief recipes forbid. It was
+  always a fix-cycle spawn (a `-code-<k>` brief, a re-review brief, the Debug brief), never
+  a phase's first Code or Review. Each time the host ran the write first and the agent
+  found its brief. Rewording the rule to name the same response and give its reason was
+  tried in the second compare run and taken out again: 1 lapse in 3, as before. Until
+  something moves that rate, one failure of this assertion says nothing about the change
+  under test.
 
 **`pr-conventions-stated`** and **`pr-conventions-none`** are the seventh and eighth
 fixtures, for Step 1d's reading of the repo's
