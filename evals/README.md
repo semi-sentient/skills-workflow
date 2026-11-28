@@ -45,6 +45,9 @@ belongs in a `references/` file that names its own loading trigger.
 ./evals/deterministic/test-rp-sh.sh     # run-plan's rp.sh: 244 assertions, no model
 ./evals/deterministic/test-context-tally.py  # context_tally.py's reference-load count
 ./evals/deterministic/test-lint-pointers.sh  # lint.py's section-pointer rule
+python3 evals/deterministic/test-suite-helpers.py  # runner.py's fixture loader: each suite's check.py and prompt.py bind its own helpers
+python3 evals/deterministic/test-concurrent-runs.py  # what two runs at once must not share: the ablation flag when composing, and an arm's run directory
+python3 evals/deterministic/test-effort-flag.py  # run.py --effort: passed to every session under test, and recorded beside the model
 ```
 
 `run-plan` ships a helper script (`references/rp.sh`) that the orchestrator copies
@@ -93,6 +96,15 @@ fixtures on the same machine in the same session, so model version, harness
 build, and machine all cancel — a difference in pass rates is attributable to the
 skill diff. Arms are materialised from the canonical `universal/<skill>/` copy,
 never from the `.agents/skills/` symlinks, which dangle once extracted alone.
+
+`--model <id>` pins the model for every arm, and `--effort <level>` the CLI's effort
+level (`low`, `medium`, `high`, `xhigh`, `max`) for every session under test, though not
+for the simulated user of a dialogue fixture. Each is written into every outcome, which
+the `--json` result holds, and into the baseline record. Without `--effort` the level is
+left to the CLI (its environment variable, its settings, then the model's default) and
+recorded as `not passed`. `run.py` refuses `--effort` while `CLAUDE_CODE_EFFORT_LEVEL`
+is set: the CLI puts that variable above the flag, and every session is handed
+`run.py`'s environment.
 
 Each run is `claude -p` in a throwaway git repo under `~/.skills-evals/<run-id>/`,
 with `--setting-sources project` so only the fixture's own `.claude/` is visible.
@@ -548,12 +560,16 @@ names skills the one under test may delegate to (`grilling`,
 them and skipped when it does not, so a dispatcher-style skill resolves its
 target and a self-contained one is not penalised for lacking a file it never
 mentions. `--compare` is repeatable; each baseline is compared against the
-candidate.
+candidate. An arm's runs are built under its label, so `run.py` refuses a plan in
+which two arms come to the same directory: a `--compare` given twice, two path arms
+whose directories have the same name, or refs that differ only in `/`, `~` and `-`
+or only in case.
 
 ## Baselines
 
 `evals/baselines/*.json` holds a compact, diffable record of the last recorded
-run per suite: per-assertion pass counts, cost, model, and how each arm resolved.
+run per suite: per-assertion pass counts, cost, model, effort level, and how each arm
+resolved.
 
 ```bash
 ./evals/run.py commit --reps 3 --baseline-out evals/baselines/commit.json
@@ -561,7 +577,9 @@ run per suite: per-assertion pass counts, cost, model, and how each arm resolved
 
 Commit these. Their absence is the reason the July 2026 results could not be
 built on: the measurement was made, and then there was nothing for the next
-change to be compared against.
+change to be compared against. Nothing reads this directory by a suite's name, so a
+run recorded on another model sits beside its suite's file under a name that says the
+model.
 
 ## What this cannot prove
 

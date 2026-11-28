@@ -81,6 +81,15 @@ class Report:
                 out.setdefault(o.arm, set()).add(o.model)
         return out
 
+    def efforts(self) -> dict[str, set[str]]:
+        """The effort level each arm's runs were launched with. A run launched without
+        one is recorded as `not passed`, which is all the harness knows of it: the CLI
+        then takes the level from its environment, its settings or the model's default."""
+        out: dict[str, set[str]] = {}
+        for o in self.outcomes:
+            out.setdefault(o.arm, set()).add(o.effort or "not passed")
+        return out
+
     def pass_rate(self, arm: str) -> tuple[int, int]:
         cells = [c[arm] for c in self.cells.values() if arm in c]
         return sum(x.passes for x in cells), sum(x.total for x in cells)
@@ -106,6 +115,7 @@ class Report:
             "reps": reps,
             "arms": arms,
             "models": {arm: sorted(ms) for arm, ms in self.models().items()},
+            "effort": {arm: sorted(es) for arm, es in self.efforts().items()},
             "totals": {
                 arm: {
                     "passed": self.pass_rate(arm)[0],

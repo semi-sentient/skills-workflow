@@ -21,6 +21,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -31,8 +33,38 @@ REPO = Path(__file__).resolve().parent.parent.parent
 SUITES = REPO / "evals" / "suites"
 DEFAULT_WORKDIR = Path.home() / ".skills-evals"
 
+# Whether the prompt being composed is for an arm with ablations. Each thread has its
+# own value: `run.py --jobs` composes a plain arm's prompt and an ablated arm's at the
+# same moment, and anything the process has one of (the environment, a module global)
+# would hand one arm the other's answer.
+ABLATING: ContextVar[bool] = ContextVar("ABLATING", default=False)
+
 
 # --------------------------------------------------------------- fixtures
+
+# One fixture file loads at a time: a load changes `sys.path` and `sys.modules`,
+# which every thread shares, and `run.py --jobs` calls `Fixture.module` from
+# worker threads.
+_LOAD_LOCK = threading.Lock()
+
+
+def _forget_other_suites(suite_dir: Path) -> None:
+    """Drop the helper modules another suite imported by bare name.
+
+    A fixture's `check.py` or `prompt.py` puts its suite directory first on
+    `sys.path` and does `from common import ...`. Suites reuse helper names
+    (`common`, `brief`), and `sys.modules` keeps one module per name, so
+    without this the second suite loaded in a process is handed the first
+    one's helper. Modules from `suite_dir` itself stay, so a suite's
+    fixtures share one copy for as long as no other suite loads in between.
+    """
+    for name, mod in list(sys.modules.items()):
+        file = getattr(mod, "__file__", None)
+        if not file:
+            continue
+        home = Path(file).parent
+        if home.parent == SUITES and home != suite_dir:
+            sys.modules.pop(name, None)
 
 
 @dataclass
@@ -89,7 +121,9 @@ class Fixture:
         spec = importlib.util.spec_from_file_location(mod_name, path)
         mod = importlib.util.module_from_spec(spec)
         assert spec.loader is not None
-        spec.loader.exec_module(mod)
+        with _LOAD_LOCK:
+            _forget_other_suites(self.root.parent.parent)
+            spec.loader.exec_module(mod)
         return mod
 
 
@@ -281,6 +315,28 @@ class Arm:
         return candidates[0]
 
 
+def arm_dirname(label: str) -> str:
+    """The directory, under a run's workdir, that an arm's runs are built in."""
+    return label.replace("/", "-").replace("~", "-")
+
+
+def arms_sharing_a_directory(arms: list[Arm]) -> list[tuple[Arm, Arm]]:
+    """Each arm that would be built where an earlier one is, paired with that one.
+
+    `run.py --jobs` builds, deletes and grades an arm's fixture repos from worker
+    threads, so two arms in one directory would be working on each other's. Names
+    that differ only in case count as one: on a volume that ignores case, as macOS's
+    is by default, `HEAD` and `head` are the same directory.
+    """
+    first: dict[str, Arm] = {}
+    shared = []
+    for arm in arms:
+        earlier = first.setdefault(arm_dirname(arm.label).casefold(), arm)
+        if earlier is not arm:
+            shared.append((earlier, arm))
+    return shared
+
+
 # ---------------------------------------------------------------- outcomes
 
 
@@ -296,6 +352,7 @@ class RunOutcome:
     duration_ms: int = 0
     turns: int = 0
     model: str = ""
+    effort: str = ""  # the level passed with `--effort`; empty when none was
     session_id: str = ""
     error: str = ""
 
@@ -319,6 +376,7 @@ class RunOutcome:
             "duration_ms": self.duration_ms,
             "turns": self.turns,
             "model": self.model,
+            "effort": self.effort,
             "session_id": self.session_id,
             "error": self.error,
             "results": [r.to_dict() for r in self.results],
@@ -440,6 +498,12 @@ class Context:
         return not text[end:].strip()
 
 
+def session_model(model: str | None) -> str | None:
+    """The model every session is started with: the one given, else `SKILLS_EVAL_MODEL`,
+    else None, which leaves it to the CLI."""
+    return model or os.environ.get("SKILLS_EVAL_MODEL") or None
+
+
 class Runner:
     def __init__(
         self,
@@ -447,10 +511,12 @@ class Runner:
         run_id: str = "run",
         model: str | None = None,
         verbose: bool = False,
+        effort: str | None = None,
     ):
         self.workdir = Path(workdir).expanduser()
         self.run_id = run_id
-        self.model = model or os.environ.get("SKILLS_EVAL_MODEL") or None
+        self.model = session_model(model)
+        self.effort = effort or None  # None leaves the level to the CLI
         self.verbose = verbose
         if REPO in self.workdir.parents or self.workdir == REPO:
             raise ValueError(
@@ -461,8 +527,7 @@ class Runner:
     # ------------------------------------------------------------- plumbing
 
     def run_dir(self, fixture: Fixture, arm: str, rep: int) -> Path:
-        safe_arm = arm.replace("/", "-").replace("~", "-")
-        return self.workdir / self.run_id / safe_arm / fixture.suite / fixture.name / f"rep{rep}"
+        return self.workdir / self.run_id / arm_dirname(arm) / fixture.suite / fixture.name / f"rep{rep}"
 
     def prepare(self, fixture: Fixture, arm: Arm, rep: int) -> Path:
         repo = self.run_dir(fixture, arm.label, rep)
@@ -500,18 +565,11 @@ class Runner:
         # A prompt composed from the skill text is normally strict about finding
         # every block it needs. Under an ablation those blocks are missing on
         # purpose, so tell the composer that omission is the experiment.
-        prev = os.environ.get("SKILLS_EVAL_ABLATED")
-        if arm is not None and arm.ablations:
-            os.environ["SKILLS_EVAL_ABLATED"] = "1"
-        else:
-            os.environ.pop("SKILLS_EVAL_ABLATED", None)
+        composing = ABLATING.set(bool(arm is not None and arm.ablations))
         try:
             return mod.prompt(repo / ".claude" / "skills" / fixture.skill, repo)
         finally:
-            if prev is None:
-                os.environ.pop("SKILLS_EVAL_ABLATED", None)
-            else:
-                os.environ["SKILLS_EVAL_ABLATED"] = prev
+            ABLATING.reset(composing)
 
     def invoke(
         self, prompt: str, repo: Path, timeout_s: int, resume: str | None = None
@@ -528,6 +586,8 @@ class Runner:
             cmd += ["--resume", resume]
         if self.model:
             cmd += ["--model", self.model]
+        if self.effort:
+            cmd += ["--effort", self.effort]
         try:
             proc = subprocess.run(
                 cmd, cwd=repo, capture_output=True, text=True, timeout=timeout_s
@@ -544,7 +604,7 @@ class Runner:
     # ----------------------------------------------------------------- main
 
     def run_one(self, fixture: Fixture, arm: Arm, rep: int) -> RunOutcome:
-        outcome = RunOutcome(fixture, arm.label, rep, repo=Path("."))
+        outcome = RunOutcome(fixture, arm.label, rep, repo=Path("."), effort=self.effort or "")
         try:
             repo = self.prepare(fixture, arm, rep)
         except Exception as exc:  # setup is infrastructure, not a skill finding
