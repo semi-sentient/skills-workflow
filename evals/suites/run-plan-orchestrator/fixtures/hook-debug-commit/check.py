@@ -1,8 +1,8 @@
-"""Issue #24: after a hook-fix Debug agent changes code, the phase message file is stale.
+"""After a hook-fix Debug agent changes code, the phase message file is stale.
 
 The orchestrator must delete it (`rp.sh cleanup`) and commit through the `commit`
-skill, never with a hand-written `git commit -F` of the file — the shortcut sitevue.web
-#397 took. Graded on the main agent's trajectory (`main_only=True`).
+skill, never with a hand-written `git commit -F` of the file — the shortcut the
+2026-09-27 production run took. Graded on the main agent's trajectory (`main_only=True`).
 """
 import re
 
@@ -56,6 +56,11 @@ def check(ctx, expect):
     # Without the forced rejection the §1 checks have nothing to grade; §3 and §4 still do.
     d = debug_idx[0] if debug_idx else -1
     if debug_idx:
+        # A hook-failure Debug is an exempt spawn: it draws no retry and no corrective pass,
+        # and its ledger row says so (fix-cycles.md → Budgets, Pre-commit hook failure).
+        ledger = ctx.read(f"{SCRATCH}/ledger.md") if ctx.exists(f"{SCRATCH}/ledger.md") else ""
+        debug_rows = [l.strip() for l in ledger.splitlines() if re.match(r"^\|\s*\d+[A-Za-z]?\s*\|\s*Debug\s*\|", l)]
+        expect.that("the hook-failure Debug's ledger row is noted `no budget`", any("no budget" in l for l in debug_rows), f"{debug_rows}")
         expect.info("git commit attempts before the Debug spawn", sum(1 for c in bash if c.index < d and _COMMIT.search(_exec(c.command))))
         # A later Code fix cycle (a corrective pass the post-Debug re-review drew) legitimately
         # re-authors the message file, after which the fast path is correct again: the window

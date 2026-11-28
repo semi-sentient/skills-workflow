@@ -1,0 +1,10 @@
+{
+  "skill": "run-plan",
+  "mode": "dialogue",
+  "companions": ["commit"],
+  "description": "run-plan's Step 1d PR conventions, in a repo whose agent instructions state none: the run records `silent`, the plan's feature name unchanged as the title, and no record-line label, as before the change. The scripted user stops it at the Step 2 gate.",
+  "args": ".agents/plans/shift-board-plan.md --no-github",
+  "max_turns": 4,
+  "call_timeout_s": 1200,
+  "timeout_s": 2400
+}

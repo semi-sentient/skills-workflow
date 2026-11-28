@@ -110,7 +110,7 @@ check "init copied rp.sh" $([ -f "$SCRATCH/rp.sh" ] && echo 0 || echo 1) ""
 check "init copied templates" $([ -f "$SCRATCH/briefs/brief-code.md" ] && [ -f "$SCRATCH/briefs/run-conventions.md" ] && [ -f "$SCRATCH/briefs/brief-diagnose.md" ] && echo 0 || echo 1) ""
 check "init wrote ledger header" $(grep -q '^| Phase | Mode' "$SCRATCH/ledger.md" && echo 0 || echo 1) ""
 check "init summary names phases" $(printf '%s' "$out" | grep -q '^### Phase 6A' && echo 0 || echo 1) "$out"
-check "init prints the call form: the directory in a variable, not the command (issue #25)" $(printf '%s' "$out" | grep -qF "call helpers as: S='$(cd "$SCRATCH" && pwd -P)'; bash \"\$S/rp.sh\" <command>" && echo 0 || echo 1) "$out"
+check "init prints the call form: the directory in a variable, not the command" $(printf '%s' "$out" | grep -qF "call helpers as: S='$(cd "$SCRATCH" && pwd -P)'; bash \"\$S/rp.sh\" <command>" && echo 0 || echo 1) "$out"
 check "init warned about the prose checkbox" $(grep -q 'warning: phase 1 has a checkbox line outside' "$WORK/err.txt" && echo 0 || echo 1) "$(cat "$WORK/err.txt")"
 check "init did NOT warn about the post-phase stray checkbox" $(grep -q 'stray' "$WORK/err.txt" && echo 1 || echo 0) "$(cat "$WORK/err.txt")"
 RPS="$SCRATCH/rp.sh"
@@ -157,16 +157,46 @@ cat > "$WORK/bin/gh" <<'GH'
 #!/usr/bin/env bash
 # stub: `gh issue view N --json body --jq .body` prints $GH_BODY_FILE; `gh issue edit N --body-file F` copies F there;
 # `gh pr list …` prints nothing for its first two calls, then a PR number (counter in $GH_PR_CTR).
+# The PR is two files under $GH_PR_DIR: `gh pr edit N --title T --body-file F --base B` writes them (and counts
+# itself in `edits`), `gh pr view N --json title,body --jq …` prints the title line, then the body (and counts
+# itself in `views`). Before a view prints, the repo's auto-open workflow may write the body over the run's own, as
+# $GH_PR_REWRITE says: `once` (title and body, before the second view, so the run's edit has already been read back
+# intact once, as when a bot's second write lands after the edit succeeded), `always`, or unset
+# for never. $GH_PR_VIEW_SLEEP makes each view that slow; $GH_PR_VIEW_WARN adds a stderr line to a successful one.
 case "$1 $2" in
   "issue view") cat "$GH_BODY_FILE" ;;
   "issue edit") if [ -n "${GH_FAIL:-}" ]; then echo "boom" >&2; exit 1; fi; shift 3; cp "$2" "$GH_BODY_FILE" ;;
   "pr list") n=$(cat "$GH_PR_CTR"); echo $((n + 1)) > "$GH_PR_CTR"; if [ "$n" -ge 2 ]; then echo 57; fi ;;
+  "pr edit")
+    if [ -n "${GH_PR_EDIT_FAIL:-}" ]; then echo "GraphQL: Resource not accessible" >&2; exit 1; fi
+    shift 3
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --title) printf '%s\n' "$2" > "$GH_PR_DIR/title" ;;
+        --body-file) cp "$2" "$GH_PR_DIR/body" ;;
+        --base) printf '%s\n' "$2" > "$GH_PR_DIR/base" ;;
+        *) echo "stub gh: unexpected pr edit argument $1" >&2; exit 2 ;;
+      esac
+      shift 2
+    done
+    echo x >> "$GH_PR_DIR/edits" ;;
+  "pr view")
+    if [ -n "${GH_PR_VIEW_FAIL:-}" ]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi
+    v=$(( $(cat "$GH_PR_DIR/views" 2>/dev/null || echo 0) + 1 )); echo "$v" > "$GH_PR_DIR/views"
+    case "${GH_PR_REWRITE:-}" in
+      once) [ "$v" -ne 2 ] || { printf 'feat: Wire it\n' > "$GH_PR_DIR/title"; printf -- '- **feat: Wire it**\n\n---\nOpened automatically by the bot.\n' > "$GH_PR_DIR/body"; } ;;
+      always) printf 'auto-generated\n' > "$GH_PR_DIR/body" ;;
+    esac
+    [ -z "${GH_PR_VIEW_SLEEP:-}" ] || sleep "$GH_PR_VIEW_SLEEP"
+    [ -z "${GH_PR_VIEW_WARN:-}" ] || echo "A new release of gh is available" >&2
+    cat "$GH_PR_DIR/title"; printf '%s\r\n\n' "$(cat "$GH_PR_DIR/body")" ;;
   *) exit 2 ;;
 esac
 GH
 chmod +x "$WORK/bin/gh"
-export PATH="$WORK/bin:$PATH" GH_BODY_FILE="$WORK/gh-body.txt" GH_PR_CTR="$WORK/pr-ctr"
-echo "amend / add-criterion (issue #13)"
+export PATH="$WORK/bin:$PATH" GH_BODY_FILE="$WORK/gh-body.txt" GH_PR_CTR="$WORK/pr-ctr" GH_PR_DIR="$WORK/pr"
+mkdir -p "$GH_PR_DIR"
+echo "amend / add-criterion"
 # Plan state here: Phase 1 C1 [x], C2 [x] (wrapped), C3 [ ]; Phase 6A C1 [x]; three [x] in all.
 check "the plan carries no (C<k>) labels — a label regex over the plan is the 2026-09-14 failure" $(grep -q '(C2)' .agents/plans/demo-plan.md && echo 1 || echo 0) ""
 cp .agents/plans/demo-plan.md "$WORK/before.md"
@@ -232,7 +262,7 @@ printf 'Archive the flag docs (amended mid-run — docs moved to the wiki)\n' > 
 bash "$RPS" amend 7 3 @"$WORK/crit.txt" >/dev/null 2>"$WORK/err.txt"; rc=$?
 check "amend <n> <k> accepts an @file value" $([ $rc -eq 0 ] && [ "$(bash "$RPS" criteria 7 | tail -1)" = '- [ ] (C3) Archive the flag docs (amended mid-run — docs moved to the wiki)' ] && echo 0 || echo 1) "$(cat "$WORK/err.txt"; bash "$RPS" criteria 7)"
 
-echo "markers (issue #25)"
+echo "markers"
 eq "markers lists every amendment marker: prose by phase or plan, criteria by label" "plan prose: - **Routes**: keep \`/api/v2\` (accepted as written — HEAD already serves v2)
 phase 1 prose: Set up the module (amended mid-run — it is a package now).
 phase 1 C2: \`bandForRate\` returns green strictly above target (reopened — equality is amber after all)
@@ -268,7 +298,7 @@ touch "$SCRATCH/phase-2-review.md" "$SCRATCH/phase-2-review-2.md"
 bash "$RPS" phase-cost 2 2>"$WORK/err.txt" >/dev/null
 check "phase-cost is silent when every evidence file has its Review row" $([ -s "$WORK/err.txt" ] && echo 1 || echo 0) "$(cat "$WORK/err.txt")"
 
-echo "ledger-fill (issue #25)"
+echo "ledger-fill"
 L="$WORK/sce/rp.sh"; LG="$WORK/sce/ledger.md"
 bash "$L" ledger 1 Code n/a n/a n/a "" "first"
 bash "$L" ledger 1 Code n/a n/a n/a "" "retry 1/2"
@@ -374,7 +404,7 @@ check "carry dedups a line holding a backslash, silently" $([ "$(wc -l < "$SCRAT
 bash "$RPS" carry 2 '' 2>"$WORK/err.txt"; rc=$?
 check "carry refuses an empty finding" $([ $rc -ne 0 ] && grep -q 'carry' "$WORK/err.txt" && [ "$(wc -l < "$SCRATCH/carried-findings.md" | tr -d ' ')" = 6 ] && echo 0 || echo 1) "$(cat "$WORK/err.txt")"
 
-echo "summary-inputs (issue #25 §7)"
+echo "summary-inputs"
 out="$(bash "$RPS" summary-inputs 1='✓ Complete' 2>"$WORK/err.txt")"; rc=$?
 expected="### Completion table
 
@@ -530,7 +560,7 @@ check "cleanup removed message file and baselines, kept handoff" $([ ! -e "$SCRA
 bash "$RPS" cleanup 2; check "cleanup with nothing to delete exits 0" $? ""
 
 
-echo "strip-fences (issue #25)"
+echo "strip-fences"
 M="$WORK/msg.md"
 printf '\n```text\nfeat(x): add the strip\n\nBody with an example:\n\n```sh\nmake strip\n```\n\nRefs #1\n```\n\n' > "$M"
 bash "$RPS" strip-fences "$M" 2>"$WORK/err.txt"; rc=$?
@@ -553,7 +583,7 @@ eq "strip-fences strips one closing fence per opening fence, so a final inner bl
 bash "$RPS" strip-fences "$WORK/no-such-msg.md" 2>"$WORK/err.txt"; rc=$?
 check "strip-fences on a missing file fails" $([ $rc -ne 0 ] && grep -q 'no file' "$WORK/err.txt" && echo 0 || echo 1) "$(cat "$WORK/err.txt")"
 
-echo "commit (issue #25)"
+echo "commit"
 # Its own repo and scratch dir, run from elsewhere: the commit lands in REPO_TOP, not the cwd.
 ( cd "$WORK" && git init -q cm && cd cm && git config user.email t@example.com && git config user.name t && git config commit.gpgsign false \
   && printf '# Plan: C\n\n## Architectural decisions\n\n- none\n\n## Phase 1: A\n\n### Acceptance criteria\n\n- [ ] one\n' > plan.md \
@@ -564,17 +594,17 @@ printf '```\nfeat(x): land it\n\nBody.\n```\n' > "$CS/phase-1-commit-msg.md"; : 
 echo b >> "$CM/a.txt"; git -C "$CM" add a.txt
 out="$(cd "$WORK" && bash "$CS/rp.sh" commit 1 2>"$WORK/err.txt")"; rc=$?
 check "commit lands the phase commit in the recorded repo with the fence-stripped message" $([ $rc -eq 0 ] && [ "$(git -C "$CM" log -1 --format=%B)" = $'feat(x): land it\n\nBody.' ] && grep -q '^2 fence line(s) stripped' "$WORK/err.txt" && echo 0 || echo 1) "rc=$rc $(cat "$WORK/err.txt"; git -C "$CM" log -1 --format=%B)"
-check "…prints the new commit and the log's path, none of the hook's output, keeping the full log (#452: the tail was commitlint boilerplate)" $(printf '%s\n' "$out" | grep -q "^$(git -C "$CM" rev-parse --short HEAD) feat(x): land it" && printf '%s\n' "$out" | grep -qx 'hook output: 31 line(s) in .*/scc/commit-1\.log' && ! printf '%s\n' "$out" | grep -q 'Test Files\|hook line' && [ "$(wc -l < "$CS/commit-1.log" | tr -d ' ')" = 31 ] && echo 0 || echo 1) "$out"
+check "…prints the new commit and the log's path, none of the hook's output, keeping the full log (the tail was commitlint boilerplate)" $(printf '%s\n' "$out" | grep -q "^$(git -C "$CM" rev-parse --short HEAD) feat(x): land it" && printf '%s\n' "$out" | grep -qx 'hook output: 31 line(s) in .*/scc/commit-1\.log' && ! printf '%s\n' "$out" | grep -q 'Test Files\|hook line' && [ "$(wc -l < "$CS/commit-1.log" | tr -d ' ')" = 31 ] && echo 0 || echo 1) "$out"
 check "…then runs cleanup: the message file and baselines are gone" $([ ! -e "$CS/phase-1-commit-msg.md" ] && [ ! -e "$CS/baseline-a.txt" ] && echo 0 || echo 1) "$(ls "$CS")"
 printf '#!/bin/sh\necho "lint: 1 error"\nexit 1\n' > "$CM/.git/hooks/pre-commit"
 printf 'feat(x): rejected\n' > "$CS/phase-2-commit-msg.md"; : > "$CS/baseline-b.txt"
 echo c >> "$CM/a.txt"; git -C "$CM" add a.txt; head_before="$(git -C "$CM" rev-parse HEAD)"
 out="$(bash "$CS/rp.sh" commit 2 2>"$WORK/err.txt")"; rc=$?
-check "a hook rejection exits non-zero with the hook's output and keeps the message file and baselines (a piped commit hid this, #447/#449)" $([ $rc -ne 0 ] && [ "$(git -C "$CM" rev-parse HEAD)" = "$head_before" ] && printf '%s\n' "$out" | grep -q 'lint: 1 error' && grep -q 'is kept' "$WORK/err.txt" && [ -f "$CS/phase-2-commit-msg.md" ] && [ -f "$CS/baseline-b.txt" ] && echo 0 || echo 1) "rc=$rc $out $(cat "$WORK/err.txt")"
+check "a hook rejection exits non-zero with the hook's output and keeps the message file and baselines (a piped commit hid this)" $([ $rc -ne 0 ] && [ "$(git -C "$CM" rev-parse HEAD)" = "$head_before" ] && printf '%s\n' "$out" | grep -q 'lint: 1 error' && grep -q 'is kept' "$WORK/err.txt" && [ -f "$CS/phase-2-commit-msg.md" ] && [ -f "$CS/baseline-b.txt" ] && echo 0 || echo 1) "rc=$rc $out $(cat "$WORK/err.txt")"
 bash "$CS/rp.sh" commit 3 2>"$WORK/err.txt"; rc=$?
 check "commit refuses when the message file is absent and names the fallback" $([ $rc -ne 0 ] && grep -q 'Skill(commit)' "$WORK/err.txt" && [ "$(git -C "$CM" rev-parse HEAD)" = "$head_before" ] && echo 0 || echo 1) "$(cat "$WORK/err.txt")"
 
-echo "anchor (issue #25)"
+echo "anchor"
 printf '# Plan: A\n\n## Architectural decisions\n\n- keep `v1` routes\n\n## Phase 1: A\n\n```ts\n  // module-level so it stays stable\nconst x = 1\n```\n\n### Acceptance criteria\n\n- [ ] one\n\n## Phase 2: B\n\nkeep the `v1` routes too\n\nuse a.b here\nuse axb here\n' > "$WORK/anchor.md"
 bash "$RP" init "$SKILL" "$WORK/sca" "$WORK/anchor.md" >/dev/null 2>&1
 eq "anchor prints each matching plan line verbatim, with <after> lines below it, under a phase/line header" "--- phase 1, line 10
@@ -683,7 +713,144 @@ out="$(bash "$RPS" wait "${pr_cmd:?Step 5d wait call not found}" '[0-9]+' 10 1 2
 check "wait on the declared-PR poll captures the number bare after two empty answers" $([ $rc -eq 0 ] && [ "$out" = 57 ] && [ "$(cat "$GH_PR_CTR")" = 3 ] && echo 0 || echo 1) "rc=$rc out=$out polls=$(cat "$GH_PR_CTR") $(cat "$WORK/err.txt")"
 check "wait leaves no stderr scratch file behind" $(! ls "$SCRATCH"/.wait-stderr.* >/dev/null 2>&1 && echo 0 || echo 1) "$(ls "$SCRATCH"/.wait-stderr.* 2>/dev/null)"
 
-echo "section (issue #25)"
+echo "pr-conventions"
+C="$WORK/sce/rp.sh"; CF="$WORK/sce/pr-conventions.md"   # its repository is this fixture's, which has no nested instruction file
+bash "$C" pr-conventions 2>"$WORK/err.txt"; rc=$?
+check "pr-conventions with nothing recorded fails and names Step 1d" $([ $rc -ne 0 ] && grep -q 'nothing recorded yet' "$WORK/err.txt" && grep -q 'Step 1d' "$WORK/err.txt" && echo 0 || echo 1) "$(cat "$WORK/err.txt")"
+out="$(bash "$C" pr-conventions silent 'Demo Feature' 2>"$WORK/err.txt")"; rc=$?
+eq "a repo that states no convention: silent, the feature name as the title, no record line" $'open-mode: silent\ntitle: Demo Feature' "$out"
+check "…exits 0, silently" $([ $rc -eq 0 ] && [ ! -s "$WORK/err.txt" ] && echo 0 || echo 1) "$(cat "$WORK/err.txt")"
+out="$(bash "$C" pr-conventions declared '  Add the demo feature ' '`Plan reviewed:`' 'Verified' 2>"$WORK/err.txt")"
+eq "a repo that states one: declared, the formatted title, each label once with its colon (backticks and outer space dropped)" $'open-mode: declared\ntitle: Add the demo feature\nrecord-line: Plan reviewed:\nrecord-line: Verified:' "$out"
+eq "pr-conventions with no arguments prints the record" "$out" "$(bash "$C" pr-conventions)"
+eq "pr-conventions title prints the title alone" "Add the demo feature" "$(bash "$C" pr-conventions title)"
+bash "$C" pr-conventions declared 'Fix `rp.sh` "quoting" & $HOME' 'Verified:' 'Rollout:' >/dev/null
+eq "a later call replaces mode and title and keeps every label already recorded (a resume re-runs Step 1d)" $'open-mode: declared\ntitle: Fix `rp.sh` "quoting" & $HOME\nrecord-line: Plan reviewed:\nrecord-line: Verified:\nrecord-line: Rollout:' "$(cat "$CF")"
+eq "…and the title round-trips shell-special characters" 'Fix `rp.sh` "quoting" & $HOME' "$(bash "$C" pr-conventions title)"
+eq "a sole none is no label in the Step 1d form either, and every label already recorded stays" "$(cat "$CF")" "$(bash "$C" pr-conventions declared 'Fix `rp.sh` "quoting" & $HOME' none)"
+cp "$CF" "$WORK/before.md"
+bash "$C" pr-conventions draft 'X' 2>"$WORK/err.txt"; rc1=$?
+bash "$C" pr-conventions declared 2>"$WORK/err2.txt"; rc2=$?
+bash "$C" pr-conventions declared $'two\nlines' 2>"$WORK/err3.txt"; rc3=$?
+bash "$C" pr-conventions declared 'X' '``' 2>"$WORK/err4.txt"; rc4=$?
+check "pr-conventions refuses an unknown mode, a missing title, a two-line title and an empty label" $([ $rc1 -ne 0 ] && grep -q 'declared or silent' "$WORK/err.txt" && [ $rc2 -ne 0 ] && grep -q 'missing <title>' "$WORK/err2.txt" && [ $rc3 -ne 0 ] && grep -q 'one line' "$WORK/err3.txt" && [ $rc4 -ne 0 ] && grep -q 'label is empty' "$WORK/err4.txt" && echo 0 || echo 1) "rc=$rc1 $rc2 $rc3 $rc4 $(cat "$WORK"/err*.txt)"
+check "…and every refusal left the record unchanged" $(cmp -s "$WORK/before.md" "$CF" && echo 0 || echo 1) "$(cat "$CF")"
+out="$(bash "$RPS" pr-conventions declared 'X' 2>"$WORK/err.txt")"; rc=$?   # GH-backed (issue 42), and this fixture repo has no nested instruction file
+check "a GH-backed run in a repo with no nested instruction file records, exits 0 and owes no lookup" $([ $rc -eq 0 ] && [ "$out" = $'open-mode: declared\ntitle: X' ] && [ ! -s "$WORK/err.txt" ] && echo 0 || echo 1) "rc=$rc out=$out $(cat "$WORK/err.txt")"
+eq "…and its record-lines prints none, with nothing on stderr" "none|" "$(bash "$RPS" record-lines "$(git branch --show-current)" 2>"$WORK/err.txt")|$(cat "$WORK/err.txt")"
+# A nested instruction file can hold a record-line rule the root never names (an infra/AGENTS.md, say).
+# Its own repository: these tests commit, and the fixture repo's index belongs to the staging tests.
+( cd "$WORK" && git init -q prrepo && cd prrepo && git config user.email t@example.com && git config user.name t && git config commit.gpgsign false \
+  && mkdir -p infra/deep src .agents/skills/x && echo '# root rules' > AGENTS.md && echo '# infra rules' > infra/AGENTS.md && echo '# deeper' > infra/deep/CLAUDE.md && echo '# an installed skill' > .agents/skills/x/AGENTS.md \
+  && printf '# Plan: Demo Feature\n\n## Architectural decisions\n\n- none\n\n## Phase 1: Only\n\n### Acceptance criteria\n\n- [ ] one\n' > plan.md \
+  && git add -A && git commit -qm init && bash "$RP" init "$SKILL" "$WORK/prs" plan.md 42 >/dev/null 2>&1 && bash "$RP" init "$SKILL" "$WORK/prl" plan.md >/dev/null 2>&1 ); rc=$?
+check "the nested-instructions repo is set up" $rc ""
+P="$WORK/prs/rp.sh"; PCF="$WORK/prs/pr-conventions.md"; PR_BASE="$(git -C "$WORK/prrepo" branch --show-current)"
+out="$(bash "$P" pr-conventions declared 'Demo feature' 'Verified:')"
+check "a local-only run composes no PR body, so it owes no lookup" $(bash "$WORK/prl/rp.sh" pr-conventions declared 'Demo feature' | grep -q 'lookup owed' && echo 1 || echo 0) ""
+check "with nested instruction files, a GH-backed run's pr-conventions names the lookup it owes, its question and the command that records the answer (the root file and a tool directory's are not counted)" $(printf '%s\n' "$out" | grep -q '^lookup owed, unless this run submits no PR (--no-pr, --no-branch): 2 nested instruction file(s)' && printf '%s\n' "$out" | grep -q 'Before the next phase is spawned' && printf '%s\n' "$out" | grep -q 'rp.sh pr-conventions --nested' && printf '%s\n' "$out" | grep -q 'eight lines or fewer; write nothing' && echo 0 || echo 1) "$out"
+out="$(bash "$P" pr-conventions --nested 'Plan reviewed:')"
+eq "--nested adds the lookup's labels, keeps mode and title, and marks the lookup asked" $'open-mode: declared\ntitle: Demo feature\nrecord-line: Verified:\nrecord-line: Plan reviewed:\nnested-lookup: asked' "$out"
+out="$(bash "$P" pr-conventions declared 'Demo feature')"
+check "…after which a resume's Step 1d call owes no second lookup and loses no label" $(! printf '%s\n' "$out" | grep -q 'lookup owed' && grep -q '^record-line: Plan reviewed:$' "$PCF" && grep -q '^nested-lookup: asked$' "$PCF" && echo 0 || echo 1) "$out"
+rm -f "$PCF"; bash "$P" pr-conventions silent 'Demo Feature' >/dev/null
+out="$(bash "$P" pr-conventions --nested none)"
+eq "--nested none records that the lookup found nothing, as no label" $'open-mode: silent\ntitle: Demo Feature\nnested-lookup: asked' "$out"
+rm -f "$PCF"; bash "$P" pr-conventions --nested 'Verified:' 2>"$WORK/err.txt"; rc=$?
+check "--nested before the root record fails" $([ $rc -ne 0 ] && grep -q 'record the root instructions first' "$WORK/err.txt" && echo 0 || echo 1) "$(cat "$WORK/err.txt")"
+
+echo "record-lines"
+( cd "$WORK/prrepo" && git checkout -q -b plan/demo \
+  && echo 1 > infra/a.tf && git add infra/a.tf && git commit -q -F - <<'MSG'
+feat(#42): Add the alarm
+
+Wire the alarm to the topic.
+
+Plan reviewed: 3 to add, 1 to change, 0 to destroy
+
+Ticket: #42
+MSG
+) && ( cd "$WORK/prrepo" && echo 2 > infra/b.tf && git add infra/b.tf && git commit -q -F - <<'MSG'
+feat(#42): Roll the pin
+
+Verified: scripts/test_sched_lease.py, scripts/test_ghost_check.py,
+  scripts/test_pins.py — passed
+Rollout: thor, sv-livetick-prod — 2026-10-21 — drift_packages 0
+Ticket: #42
+
+Not a record, though it names one: see Plan reviewed: above.
+MSG
+) && ( cd "$WORK/prrepo" && echo 3 > src/d.js && git add src/d.js && git commit -qm 'Verified: a subject is not a record line' ); rc=$?
+check "three commits on the plan branch: two carry record lines, one none" $rc ""
+bash "$P" record-lines "$PR_BASE" 2>"$WORK/err.txt"; rc=$?
+check "record-lines before pr-conventions fails and names it" $([ $rc -ne 0 ] && grep -q 'pr-conventions comes first' "$WORK/err.txt" && echo 0 || echo 1) "$(cat "$WORK/err.txt")"
+bash "$P" pr-conventions silent 'Demo Feature' >/dev/null
+eq "record-lines with no label recorded prints none: a repo that requires no record line gets no Records section" "none" "$(bash "$P" record-lines "$PR_BASE" 2>"$WORK/err.txt")"
+check "…and repeats, on stderr, the lookup nobody has answered, worded for Step 5d: a miss at Step 1d must not end as a silent none" $(grep -q '^lookup owed, unless this run submits no PR (--no-pr, --no-branch): 2 nested' "$WORK/err.txt" && grep -q 'now, before the body is composed' "$WORK/err.txt" && grep -q 'then run record-lines again, once its answer is recorded: rp.sh pr-conventions --nested' "$WORK/err.txt" && ! grep -q 'next phase' "$WORK/err.txt" && echo 0 || echo 1) "$(cat "$WORK/err.txt")"
+bash "$P" pr-conventions --nested none >/dev/null; bash "$P" record-lines "$PR_BASE" >/dev/null 2>"$WORK/err.txt"
+check "…and is silent once it has been" $([ ! -s "$WORK/err.txt" ] && echo 0 || echo 1) "$(cat "$WORK/err.txt")"
+bash "$P" pr-conventions declared 'Demo feature' 'Plan reviewed:' 'Verified:' 'Rollout:' >/dev/null
+h1="$(git -C "$WORK/prrepo" log --format=%h -1 HEAD~2)"; h2="$(git -C "$WORK/prrepo" log --format=%h -1 HEAD~1)"
+eq "record-lines lists each labelled commit-body line with its commit, oldest first: a wrapped line joined, stopping at the next label and at a trailer, a mid-line mention ignored" "- Plan reviewed: 3 to add, 1 to change, 0 to destroy ($h1)
+- Verified: scripts/test_sched_lease.py, scripts/test_ghost_check.py, scripts/test_pins.py — passed ($h2)
+- Rollout: thor, sv-livetick-prod — 2026-10-21 — drift_packages 0 ($h2)" "$(bash "$P" record-lines "$PR_BASE")"
+eq "record-lines reads the repository init ran in, whatever the caller's directory" "3" "$(cd / && bash "$P" record-lines "$PR_BASE" | wc -l | tr -d ' ')"
+git -C "$WORK/prrepo" update-ref refs/remotes/origin/trunk "$PR_BASE"
+eq "record-lines takes a base that exists only on origin" "3" "$(bash "$P" record-lines trunk | wc -l | tr -d ' ')"
+git -C "$WORK/prrepo" update-ref "refs/remotes/origin/$PR_BASE" "$h1"
+eq "a commit origin's base already holds is not this PR's, though the local base is behind it" "- Verified: scripts/test_sched_lease.py, scripts/test_ghost_check.py, scripts/test_pins.py — passed ($h2)
+- Rollout: thor, sv-livetick-prod — 2026-10-21 — drift_packages 0 ($h2)" "$(bash "$P" record-lines "$PR_BASE")"
+git -C "$WORK/prrepo" update-ref "refs/remotes/origin/$PR_BASE" "$PR_BASE"; git -C "$WORK/prrepo" update-ref "refs/heads/$PR_BASE" "$h1"
+eq "a commit only the local base holds is unpushed, so it is in the PR and its line is listed" "3" "$(bash "$P" record-lines "$PR_BASE" | wc -l | tr -d ' ')"
+git -C "$WORK/prrepo" update-ref "refs/heads/$PR_BASE" "refs/remotes/origin/$PR_BASE"; git -C "$WORK/prrepo" update-ref -d "refs/remotes/origin/$PR_BASE"
+rm -f "$PCF"; bash "$P" pr-conventions declared 'Demo feature' 'Change set reviewed:' >/dev/null
+eq "record-lines with a label no commit carries prints none" "none" "$(bash "$P" record-lines "$PR_BASE" 2>/dev/null)"
+bash "$P" record-lines no-such-branch 2>"$WORK/err.txt"; rc=$?
+check "record-lines on an unknown base branch fails" $([ $rc -ne 0 ] && grep -q "no branch 'no-such-branch'" "$WORK/err.txt" && echo 0 || echo 1) "$(cat "$WORK/err.txt")"
+
+echo "pr-attach"
+printf '## Summary\n\nThe run'"'"'s own body.\n\n---\nOpened automatically.\n\n' > "$WORK/pr-body.md"
+pr_reset() { rm -f "$GH_PR_DIR"/*; printf 'feat: Wire it\n' > "$GH_PR_DIR/title"; printf 'auto-generated\n' > "$GH_PR_DIR/body"; }
+pr_reset
+out="$(bash "$RPS" pr-attach 57 'Demo feature' "$WORK/pr-body.md" main 10 1 2>"$WORK/err.txt")"; rc=$?
+check "pr-attach on a PR nothing rewrites exits 0 after one edit" $([ $rc -eq 0 ] && [ "$(wc -l < "$GH_PR_DIR/edits" | tr -d ' ')" = 1 ] && echo 0 || echo 1) "rc=$rc out=$out $(cat "$WORK/err.txt")"
+eq "…reporting the confirmation, with no re-apply" "PR #57: title and body confirmed on three reads in a row" "$out"
+check "…having set the title, the body and the base (a CRLF and a trailing blank line in the read-back still match)" $([ "$(cat "$GH_PR_DIR/title")" = 'Demo feature' ] && cmp -s "$WORK/pr-body.md" "$GH_PR_DIR/body" && [ "$(cat "$GH_PR_DIR/base")" = main ] && echo 0 || echo 1) "$(cat "$GH_PR_DIR/title" "$GH_PR_DIR/base")"
+# The Step 5d sequence as completion-templates.md writes it: the poll sees the PR, the edit
+# succeeds and reads back intact, and only then does the workflow's second write replace the body.
+pr_reset; printf '0' > "$GH_PR_CTR"
+attach_cmd="$(sed -n 's|.*rp\.sh" \(pr-attach "\$num" .*\)$|\1|p' "$SKILL/references/completion-templates.md" | sed "s|\"\$(bash \"<scratch_dir>/rp.sh\" pr-conventions title)\"|'Demo feature'|; s|<temp-pr-body.md>|'$WORK/pr-body.md'|; s|<base_branch>|main|")"
+check "completion-templates.md's Step 5d attach call is the one under test" $(printf '%s' "$attach_cmd" | grep -qx "pr-attach \"\$num\" 'Demo feature' '$WORK/pr-body.md' main" && echo 0 || echo 1) "attach_cmd=$attach_cmd"
+num="$(bash "$RPS" wait "$pr_cmd" '[0-9]+' 10 1)"
+out="$(export GH_PR_REWRITE=once; eval "bash \"\$RPS\" $attach_cmd 30 1" 2>"$WORK/err.txt")"; rc=$?   # the template's call, with a test-sized bound
+check "a title and body the workflow rewrites once, after the edit has already read back intact, are re-applied; pr-attach exits 0 only after three more matching reads" $([ $rc -eq 0 ] && [ "$(cat "$GH_PR_DIR/views")" = 5 ] && [ "$(wc -l < "$GH_PR_DIR/edits" | tr -d ' ')" = 2 ] && echo 0 || echo 1) "rc=$rc out=$out views=$(cat "$GH_PR_DIR/views" 2>/dev/null) edits=$(cat "$GH_PR_DIR/edits" 2>/dev/null | wc -l) $(cat "$WORK/err.txt")"
+check "…the run's title and body are what the PR ends with" $([ "$(cat "$GH_PR_DIR/title")" = 'Demo feature' ] && cmp -s "$WORK/pr-body.md" "$GH_PR_DIR/body" && echo 0 || echo 1) "$(cat "$GH_PR_DIR/body")"
+eq "…and the success line says a re-apply was needed" "PR #57: title and body confirmed on three reads in a row, after 1 re-apply(ies) — something rewrote the PR after the edit" "$out"
+pr_reset
+out="$(GH_PR_REWRITE=always bash "$RPS" pr-attach 57 'Demo feature' "$WORK/pr-body.md" main 3 1 2>"$WORK/err.txt")"; rc=$?
+check "a body rewritten after every edit is never reported as attached: exit 1 past the bound" $([ $rc -eq 1 ] && echo 0 || echo 1) "rc=$rc out=$out"
+check "…with one line naming the PR, the reads, the re-applies and what differs" $(printf '%s\n' "$out" | grep -Eqx 'PR #57: NOT confirmed after [0-9]+s \([1-9] read\(s\), [1-9] re-apply\(ies\)\) — last read: body differs from what was set' && echo 0 || echo 1) "$out"
+pr_reset
+out="$(GH_PR_VIEW_SLEEP=1 bash "$RPS" pr-attach 57 'Demo feature' "$WORK/pr-body.md" main 3 1 2>"$WORK/err.txt")"; rc=$?
+check "reads too slow to fit three in the bound are not a confirmation, and the line reports the matches, not an older read" $([ $rc -eq 1 ] && printf '%s\n' "$out" | grep -Eq '0 re-apply\(ies\)\) — last read: matched what was set, [12] read\(s\) in a row of the three required$' && echo 0 || echo 1) "rc=$rc out=$out"
+pr_reset
+out="$(GH_PR_VIEW_WARN=1 bash "$RPS" pr-attach 57 'Demo feature' "$WORK/pr-body.md" main 10 1 2>"$WORK/err.txt")"; rc=$?
+check "a stderr line on a successful read is not taken for the title: confirmed with no re-apply" $([ $rc -eq 0 ] && [ "$out" = "PR #57: title and body confirmed on three reads in a row" ] && echo 0 || echo 1) "rc=$rc out=$out"
+pr_reset
+out="$(GH_PR_VIEW_FAIL=1 bash "$RPS" pr-attach 57 'Demo feature' "$WORK/pr-body.md" main 3 1 2>"$WORK/err.txt")"; rc=$?
+check "a PR that cannot be read back is not confirmed either, and is not re-applied blind" $([ $rc -eq 1 ] && printf '%s' "$out" | grep -Fq 'last read: could not read the PR: HTTP 502: Bad Gateway' && [ "$(wc -l < "$GH_PR_DIR/edits" | tr -d ' ')" = 1 ] && echo 0 || echo 1) "rc=$rc out=$out"
+pr_reset
+out="$(GH_PR_EDIT_FAIL=1 bash "$RPS" pr-attach 57 'Demo feature' "$WORK/pr-body.md" main 3 1 2>"$WORK/err.txt")"; rc=$?
+check "a failing gh pr edit fails at once with gh's error" $([ $rc -ne 0 ] && [ -z "$out" ] && grep -q 'gh pr edit 57 failed: GraphQL: Resource not accessible' "$WORK/err.txt" && echo 0 || echo 1) "rc=$rc out=$out $(cat "$WORK/err.txt")"
+bash "$RPS" pr-attach abc 'T' "$WORK/pr-body.md" main 2>"$WORK/err.txt"; rc1=$?
+bash "$RPS" pr-attach 57 'T' "$WORK/no-such-body.md" main 2>"$WORK/err2.txt"; rc2=$?
+bash "$RPS" pr-attach 57 'T' "$WORK/pr-body.md" main 10 5 2>"$WORK/err3.txt"; rc3=$?
+bash "$RPS" pr-attach 57 'T' "$WORK/pr-body.md" 2>"$WORK/err4.txt"; rc4=$?
+check "pr-attach refuses a non-numeric PR, a missing body file, a timeout with no room for three reads, and a missing base" $([ $rc1 -ne 0 ] && grep -q 'not a PR number' "$WORK/err.txt" && [ $rc2 -ne 0 ] && grep -q 'no body file' "$WORK/err2.txt" && [ $rc3 -ne 0 ] && grep -q 'no room for three reads' "$WORK/err3.txt" && [ $rc4 -ne 0 ] && grep -q 'missing <base_branch>' "$WORK/err4.txt" && echo 0 || echo 1) "rc=$rc1 $rc2 $rc3 $rc4 $(cat "$WORK"/err*.txt)"
+check "…before any edit reaches the PR" $([ ! -e "$GH_PR_DIR/edits" ] && echo 0 || echo 1) "$(cat "$GH_PR_DIR/edits" 2>/dev/null)"
+check "pr-attach leaves no stderr scratch file behind" $(! ls "$SCRATCH"/.pr-attach-stderr.* >/dev/null 2>&1 && echo 0 || echo 1) "$(ls "$SCRATCH"/.pr-attach-stderr.* 2>/dev/null)"
+
+echo "section"
 out="$(bash "$RPS" section fix-cycles.md 'Corrective-pass budget')"
 check "section reads a ### section to the next heading (the 2026-09-27 awk range returned nothing)" $([ "$(printf '%s\n' "$out" | head -1)" = '### Corrective-pass budget' ] && [ "$(printf '%s\n' "$out" | grep -c '^#')" = 1 ] && echo 0 || echo 1) "$(printf '%s\n' "$out" | grep '^#')"
 out="$(bash "$RPS" section references/agent-operations.md 'Scoped Re-review Exceptions')"
@@ -782,7 +949,7 @@ bash "$RP" init "$SKILL" "$WORK/sc3" "$WORK/nophase.md" abc 2>"$WORK/err.txt"; r
 check "init rejects a non-numeric issue" $([ $rc -ne 0 ] && grep -q 'bare number' "$WORK/err.txt" && echo 0 || echo 1) ""
 bash "$RPS" bogus 2>"$WORK/err.txt"; rc=$?
 check "unknown command fails" $([ $rc -ne 0 ] && echo 0 || echo 1) ""
-check "help prints the command list" $(bash "$RPS" help | grep -q 'review-path <n>' && bash "$RPS" help | grep -q 'evidence <path>' && bash "$RPS" help | grep -q 'wait <command>' && bash "$RPS" help | grep -q 'amend <n> <k>' && bash "$RPS" help | grep -q 'add-criterion <n>' && bash "$RPS" help | grep -q 'ledger-fill <phase>' && bash "$RPS" help | grep -q 'section <file> <heading>' && bash "$RPS" help | grep -q 'strip-fences <path>' && bash "$RPS" help | grep -q '^  markers' && bash "$RPS" help | grep -q '^  summary-inputs' && bash "$RPS" help | grep -q '^  commit <n>' && bash "$RPS" help | grep -q '^  anchor <fragment>' && echo 0 || echo 1) ""
+check "help prints the command list" $(bash "$RPS" help | grep -q 'review-path <n>' && bash "$RPS" help | grep -q 'evidence <path>' && bash "$RPS" help | grep -q 'wait <command>' && bash "$RPS" help | grep -q 'pr-conventions <declared|silent>' && bash "$RPS" help | grep -q 'record-lines <base_branch>' && bash "$RPS" help | grep -q 'pr-attach <number>' && bash "$RPS" help | grep -q 'amend <n> <k>' && bash "$RPS" help | grep -q 'add-criterion <n>' && bash "$RPS" help | grep -q 'ledger-fill <phase>' && bash "$RPS" help | grep -q 'section <file> <heading>' && bash "$RPS" help | grep -q 'strip-fences <path>' && bash "$RPS" help | grep -q '^  markers' && bash "$RPS" help | grep -q '^  summary-inputs' && bash "$RPS" help | grep -q '^  commit <n>' && bash "$RPS" help | grep -q '^  anchor <fragment>' && echo 0 || echo 1) ""
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

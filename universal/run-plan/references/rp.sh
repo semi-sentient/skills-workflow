@@ -97,6 +97,33 @@
 #                    fill briefs/<template> into <out>; every {{KEY}} the template names
 #                    must be supplied (a value starting with a literal @ is written @@);
 #                    warns when a DELTAS or SANCTIONED line restates a standing hazard
+#   pr-conventions <declared|silent> <title> [<record-label>…]
+#                    record what Step 1d resolved about the PR in pr-conventions.md: how
+#                    it opens, its title, and the label of each record line the repo's
+#                    instructions require in the PR description (`Plan reviewed:`);
+#                    mode and title are replaced, labels accumulate across calls (a sole
+#                    `none` is no label); prints the record, and on a GH-backed run the
+#                    lookup it owes while the repo has nested instruction files nobody
+#                    has asked about
+#   pr-conventions --nested [<record-label>…]
+#                    record that lookup's answer: its labels, or none
+#   pr-conventions [title]
+#                    print the record, or its title alone
+#   record-lines <base_branch>
+#                    the PR body's Records section: every commit-body line that starts
+#                    with a recorded label, joined with its wrapped lines, as
+#                    `- <line> (<short sha>)` in commit order, from the non-merge commits
+#                    on HEAD that origin/<base_branch> does not hold (the local
+#                    <base_branch> where origin has none);
+#                    `none` when no label is recorded or no line matches; repeats a
+#                    lookup still owed on stderr
+#   pr-attach <number> <title> <body_file> <base_branch> [timeout_s] [interval_s]
+#                    Step 5d's attach to a PR that already exists: gh pr edit the title,
+#                    body and base, then re-read title and body every interval_s
+#                    (default 5); a read that differs from what was set (CR and outer
+#                    blank space ignored) re-applies the edit; exit 0 once three reads
+#                    in a row match, exit 1 naming what differs when timeout_s
+#                    (default 60) passes first
 #   wait <command> <expected> <timeout_s> [interval_s]
 #                    one bounded poll: run <command> (bash -c) every interval_s (default
 #                    30) until an output line matches <expected> as an anchored extended
@@ -109,7 +136,7 @@
 # Plan shape: phases are `## Phase <id>` or `## Part <id>` H2 headings (id = digits plus
 # an optional letter); criteria are the `- [ ]` / `- [x]` lines under a phase's
 # `### Acceptance criteria` heading. Portability: bash 3.2+, BSD or GNU awk/sed/grep,
-# git; gh for sync/drift.
+# git; gh for sync/drift and the pull request commands.
 
 set -eu
 
@@ -849,11 +876,154 @@ cmd_pull() {
   extract
 }
 
+# ----------------------------------------------------------------- pull request
+
+# What Step 1d resolved from the repo's agent instructions, kept on disk: Step 5d runs
+# hours later and often after a compaction, and the title and labels exist nowhere else.
+PR_CONV_Q='Which lines do this repository'"'"'s nested agent-instruction files (each AGENTS.md and CLAUDE.md below the root that governs its own work, not a test fixture or a vendored tree) require in a pull request description, directly or through a doc they link, as the record of something done (a review, a test run, a rollout), whatever change the rule is conditional on? Return each such line'"'"'s label exactly as written (e.g. `Plan reviewed:`), one per line, or `none`. Return the complete answer in eight lines or fewer; write nothing.'
+
+# A record-line rule can live in a nested instruction file, which Step 1d never reads
+# (one repository keeps its `Plan reviewed:` rule under infra/). Owed once per plan, and only
+# where a PR body will be composed: a local-only run has none, and the flags that skip
+# the PR are the orchestrator's to know. Tool directories at the root (.agents/,
+# .claude/) hold installed skills, not this repository's instructions. $1 says when.
+pr_lookup_owed() {
+  local f="$SCRATCH/pr-conventions.md" n when="${1:-}"
+  # Assigned apart: bash 3.2 reads an apostrophe inside "${1:-…}" as an opening quote.
+  [ -n "$when" ] || when="Before the next phase is spawned (in Step 3's batch when it runs), spawn one inline lookup (Explore) with the question below, ledger it as a setup Research row, and record its answer"
+  [ -n "${ISSUE:-}" ] && [ -n "${REPO_TOP:-}" ] || return 0
+  ! grep -q '^nested-lookup: ' "$f" 2>/dev/null || return 0
+  n="$(git -C "$REPO_TOP" ls-files -- '*/AGENTS.md' '*/CLAUDE.md' 2>/dev/null | grep -vc '^\.' || true)"
+  [ "${n:-0}" -gt 0 ] || return 0
+  printf 'lookup owed, unless this run submits no PR (--no-pr, --no-branch): %s nested instruction file(s) may require record lines of their own. %s: rp.sh pr-conventions --nested <label>… (or: --nested none)\n  %s\n' "$n" "$when" "$PR_CONV_Q"
+}
+
+# One label per line on stdout: backticks and outer blank space dropped, a colon ensured.
+pr_label() {
+  local l="$1"
+  case "$l" in *"$NL"*) die "pr-conventions: a record label is one line, got: $l" ;; esac
+  l="$(printf '%s' "$l" | sed 's/^[[:space:]`]*//; s/[[:space:]`]*$//')"
+  [ -n "$l" ] || die "pr-conventions: a record label is empty"
+  case "$l" in *:) ;; *) l="$l:" ;; esac
+  printf '%s\n' "$l"
+}
+
+cmd_pr_conventions() {
+  local f="$SCRATCH/pr-conventions.md" mode title nested="" labels l
+  if [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = title ]; }; then
+    [ -f "$f" ] || die "pr-conventions: nothing recorded yet — rp.sh pr-conventions <declared|silent> <title> [<record-label>…] (SKILL.md Step 1d)"
+    if [ $# -eq 0 ]; then cat "$f"; else sed -n 's/^title: //p' "$f"; fi
+    return 0
+  fi
+  load_env
+  labels="$([ -f "$f" ] && sed -n 's/^record-line: //p' "$f" || true)"
+  if [ "$1" = --nested ]; then
+    [ -f "$f" ] || die "pr-conventions --nested: nothing recorded yet — record the root instructions first (SKILL.md Step 1d)"
+    mode="$(sed -n 's/^open-mode: //p' "$f")"; title="$(sed -n 's/^title: //p' "$f")"; nested=asked
+    shift
+  else
+    mode="$1"; title="${2:-}"; shift; [ $# -eq 0 ] || shift
+    case "$mode" in declared|silent) ;; *) die "pr-conventions: the open mode is declared or silent, got '$mode'" ;; esac
+    case "$title" in *"$NL"*) die "pr-conventions: the title is one line" ;; esac
+    title="$(printf '%s' "$title" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+    [ -n "$title" ] || die "pr-conventions: missing <title> — the feature name, formatted to the repo's PR-title convention when it states one"
+    nested="$([ -f "$f" ] && sed -n 's/^nested-lookup: //p' "$f" || true)"
+  fi
+  for l in "$@"; do
+    [ "$l" = none ] && [ $# -eq 1 ] && break   # a sole `none` is the answer "no label", in either form
+    labels="$labels$NL$(pr_label "$l")" || exit 1
+  done
+  {
+    printf 'open-mode: %s\ntitle: %s\n' "$mode" "$title"
+    printf '%s\n' "$labels" | awk 'NF && !seen[$0]++ { print "record-line: " $0 }'
+    [ -z "$nested" ] || printf 'nested-lookup: %s\n' "$nested"
+  } > "$f.rp-tmp"
+  mv "$f.rp-tmp" "$f"
+  cat "$f"
+  pr_lookup_owed
+}
+
+# A record line can be wrapped, so it runs to the end of its paragraph, stopping short at
+# another recorded label or a git trailer (`Ticket: …`). The range is the PR's commits,
+# not this run's: a resumed run's earlier commits owe the approver their lines too.
+# Origin's base bounds it, as it does the PR: a local base can be behind origin (its
+# newer commits are not this PR's) or ahead of it (its unpushed commits are).
+cmd_record_lines() {
+  load_env
+  local base="${1:?usage: rp.sh record-lines <base_branch>}" top f="$SCRATCH/pr-conventions.md" labels
+  top="$(repo_top)"
+  [ -f "$f" ] || die "record-lines: nothing recorded — rp.sh pr-conventions comes first (SKILL.md Step 1d)"
+  pr_lookup_owed "Spawn one inline lookup (Explore) with the question below now, before the body is composed, and ledger it as a pre-PR Research row (the cost table already printed will not show it, so name it in the final summary); then run record-lines again, once its answer is recorded" >&2
+  git -C "$top" rev-parse -q --verify "origin/$base^{commit}" >/dev/null 2>&1 && base="origin/$base"
+  git -C "$top" rev-parse -q --verify "$base^{commit}" >/dev/null 2>&1 || die "record-lines: no branch '$base' locally or on origin"
+  labels="$(sed -n 's/^record-line: //p' "$f")"
+  [ -n "$labels" ] || { echo none; return 0; }
+  git -C "$top" log --reverse --no-merges --format="$SEP%h%n%b" "$base..HEAD" | LABELS="$labels" awk -v SEP="$SEP" '
+    function labelled(s,   i) { for (i = 1; i <= n; i++) if (lab[i] != "" && index(s, lab[i]) == 1) return 1; return 0 }
+    function flush() { if (buf != "") { printf "- %s (%s)\n", buf, sha; out++ } buf = "" }
+    BEGIN { n = split(ENVIRON["LABELS"], lab, "\n") }
+    { sub(/\r$/, "") }
+    index($0, SEP) == 1 { flush(); sha = substr($0, 2); next }
+    labelled($0) { flush(); buf = $0; next }
+    buf != "" && $0 !~ /^[[:space:]]*$/ && $0 !~ /^[A-Za-z][A-Za-z0-9-]*: / { t = $0; sub(/^[[:space:]]+/, "", t); buf = buf " " t; next }
+    { flush() }
+    END { flush(); if (!out) print "none" }'
+}
+
+# CR dropped, blank lines before the first and after the last content line dropped, the
+# last line's trailing blank space dropped: what a body round-trips through GitHub as.
+pr_norm() { tr -d '\r' | awk '{ buf[NR] = $0; if ($0 ~ /[^[:space:]]/) { if (!first) first = NR; last = NR } } END { if (!first) exit; sub(/[[:space:]]+$/, "", buf[last]); for (i = first; i <= last; i++) print buf[i] }'; }
+
+# The PR exists the moment its workflow creates it, which says nothing about whether the
+# workflow has finished writing it: in production a bot's second write replaced the body
+# seconds after the edit succeeded, and nobody noticed for hours. So the
+# edit counts only once it has stood: three matching reads in a row, an interval apart.
+cmd_pr_attach() {
+  local num="${1:?usage: rp.sh pr-attach <number> <title> <body_file> <base_branch> [timeout_s] [interval_s]}" title="${2:?pr-attach: missing <title>}" body="${3:?pr-attach: missing <body_file>}" base="${4:?pr-attach: missing <base_branch>}" timeout="${5:-60}" interval="${6:-5}"
+  case "$num" in ''|*[!0-9]*) die "pr-attach: '$num' is not a PR number" ;; esac
+  [ -f "$body" ] || die "pr-attach: no body file $body"
+  case "$timeout" in ''|*[!0-9]*|0) die "pr-attach: timeout_s '$timeout' is not a positive integer" ;; esac
+  case "$interval" in ''|*[!0-9]*|0) die "pr-attach: interval_s '$interval' is not a positive integer" ;; esac
+  [ "$timeout" -ge $((interval * 3)) ] || die "pr-attach: timeout_s $timeout leaves no room for three reads ${interval}s apart"
+  local want_t want_b got got_t got_b err ok=0 reads=0 applies=0 state="never read" remaining errf="$SCRATCH/.pr-attach-stderr.$$"
+  want_t="$(printf '%s\n' "$title" | pr_norm)"; want_b="$(pr_norm < "$body")"
+  err="$(gh pr edit "$num" --title "$title" --body-file "$body" --base "$base" 2>&1 >/dev/null)" || die "pr-attach: gh pr edit $num failed: $err"
+  RP_ATTACH_ERR="$errf"   # global: the EXIT trap outlives this function's locals
+  trap 'rm -f "${RP_ATTACH_ERR:-}"' EXIT
+  trap 'exit 130' INT TERM   # an interrupt ends the loop: it must not go on editing the PR
+  SECONDS=0
+  while :; do
+    remaining=$((timeout - SECONDS))
+    [ "$remaining" -gt 0 ] || break
+    sleep "$(( remaining < interval ? remaining : interval ))"
+    reads=$((reads + 1))
+    # stderr apart: a warning gh prints on a successful read is not part of the title.
+    if got="$(gh pr view "$num" --json title,body --jq '.title, .body' 2>"$errf")"; then
+      got_t="$(printf '%s\n' "$got" | sed -n 1p | pr_norm)"; got_b="$(printf '%s\n' "$got" | sed 1d | pr_norm)"
+      if [ "$got_t" = "$want_t" ] && [ "$got_b" = "$want_b" ]; then
+        ok=$((ok + 1)); state="matched what was set, $ok read(s) in a row of the three required"
+        [ "$ok" -lt 3 ] && continue
+        printf 'PR #%s: title and body confirmed on three reads in a row%s\n' "$num" "$([ "$applies" -eq 0 ] || printf ', after %s re-apply(ies) — something rewrote the PR after the edit' "$applies")"
+        return 0
+      fi
+      if [ "$got_t" != "$want_t" ] && [ "$got_b" != "$want_b" ]; then state="title and body differ from what was set"
+      elif [ "$got_t" != "$want_t" ]; then state="title differs from what was set"
+      else state="body differs from what was set"; fi
+      ok=0; applies=$((applies + 1))
+      err="$(gh pr edit "$num" --title "$title" --body-file "$body" --base "$base" 2>&1 >/dev/null)" || state="$state; the re-apply failed: $(printf '%s\n' "$err" | tail -n 1)"
+    else
+      ok=0; state="could not read the PR: $(tail -n 1 "$errf" 2>/dev/null)"
+    fi
+  done
+  printf 'PR #%s: NOT confirmed after %ss (%s read(s), %s re-apply(ies)) — last read: %s\n' "$num" "$SECONDS" "$reads" "$applies" "$state"
+  return 1
+}
+
 # ------------------------------------------------------------------------- wait
 
 # The whole wait is one call and one line of output: a poll stream in the
-# orchestrator's context was the largest single context source of the third live
-# run on #6. A failing command is a state too — `(exit <rc>: <last stderr line>)` —
+# orchestrator's context was the largest single context source of one live
+# run. A failing command is a state too — `(exit <rc>: <last stderr line>)` —
 # so a transient API error neither ends the wait nor goes unseen at the timeout.
 # One poll that hangs is not bounded here (no portable timeout(1)); the host's own
 # per-call limit is the backstop, and the trap removes the stderr file on any exit.
@@ -888,7 +1058,7 @@ cmd_wait() {
 
 # A `<file>.md → <Section>` pointer, read without a hand-written range: hand-rolled awk
 # ranges missed bold-lead sections, closed on their own first line, and grepped the intro
-# sentence instead of the heading (#25 §1). evals/lint.py holds every pointer to a heading
+# sentence instead of the heading. evals/lint.py holds every pointer to a heading
 # this matches: the full heading text, or its name before ` — ` or ` (`.
 cmd_section() {
   load_env
@@ -1063,6 +1233,9 @@ case "$cmd" in
   pull)        cmd_pull ;;
   cleanup)     cmd_cleanup "$@" ;;
   brief)       cmd_brief "$@" ;;
+  pr-conventions) cmd_pr_conventions "$@" ;;
+  record-lines) cmd_record_lines "$@" ;;
+  pr-attach)   cmd_pr_attach "$@" ;;
   wait)        cmd_wait "$@" ;;
   help|-h|--help) sed -n '2,/^# git; gh for/p' "$SELF" | sed 's/^# \{0,1\}//' ;;
   *) die "unknown command '$cmd' (try: rp.sh help)" ;;

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Tally what an orchestrator session's context is made of, from its JSONL transcript.
 
-The yardstick behind issue #6. A run-plan orchestrator's resident context is
+The yardstick behind run-plan's context diet (a thin SKILL.md, briefs written to files,
+a plan index, a helper script). A run-plan orchestrator's resident context is
 dominated by its own output — briefs, shell, prose — because every turn re-sends
 the whole conversation. This script measures that directly, so a skill change
-can be checked against the two runs that motivated it (typescript #71: 716K peak,
-48 briefs at 9.2K chars; redshift #154: 532K before its first compaction).
+can be checked against the two runs that motivated it (one: 716K peak,
+48 briefs at 9.2K chars; the other: 532K before its first compaction).
 
     ./evals/harness/context_tally.py ~/.claude/projects/<slug>/<session>.jsonl
     ./evals/harness/context_tally.py <transcript> --json      # machine-readable
@@ -13,18 +14,18 @@ can be checked against the two runs that motivated it (typescript #71: 716K peak
 Reports, for the main agent only (sidechains are the sub-agents' own contexts):
   - characters by source: user text (skill injection, compaction summaries),
     assistant prose, each tool's call text and result text
-  - sub-agent spawn prompts: count, mean/max chars (pointers after #6, so small)
+  - sub-agent spawn prompts: count, mean/max chars (pointers since the diet, so small)
   - authored briefs: the `rp.sh brief …` commands and `cat > …brief… <<` heredocs
-    the orchestrator wrote — the bytes that actually cost context after #6
+    the orchestrator wrote — the bytes that actually cost context since the diet
   - Bash call count, Monitor ticks, compactions
   - peak context per assistant turn: cache_read + cache_creation + input tokens
     at the turn with the largest sum, plus the last turn's figure
   - reference loads: each `references/<file>.md` the orchestrator opened (a Read of it,
-    or a shell segment that prints it), with the result chars each load cost — the bytes issue
-    #11 trimmed (completion-templates.md read in five slices on the 2026-09-14 run). A path
+    or a shell segment that prints it), with the result chars each load cost — the bytes a later
+    trim of the completion step cut (completion-templates.md read in five slices on the 2026-09-14 run). A path
     held in a shell variable (`F=…/fix-cycles.md; sed -n "$n,…p" $F`) counts, as does
     `rp.sh section <file>` (directly or through a wrapper such as `R() { bash …/rp.sh "$@"; }`), and a call
-    that prints several references splits its result by each file's size on disk (#25)
+    that prints several references splits its result by each file's size on disk
   - Step 5 stretch: resident-context growth from the record carrying the last commit
     (Skill or `git commit`) in the file to the final turn — the completion table and
     wrap-up. A commit made after the run (a follow-up in the same session) moves the

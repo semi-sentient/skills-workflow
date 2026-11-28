@@ -178,7 +178,7 @@ def compose(skill_dir: Path, *, phase: str, criteria: list[str], manifest: list[
         raise ValueError(f"unknown transport {transport!r}")
 
     if "{{CODE_BRIEF_PATH}}" in manifest_section:
-        # Post-#6 transport: the reviewer reads the manifest from the phase's Code brief.
+        # File-brokered transport: the reviewer reads the manifest from the phase's Code brief.
         if repo is None:
             raise RuntimeError("the manifest-by-pointer template needs the fixture repo path")
         code_brief = _write_code_brief_stub(repo, phase_id, manifest_block)
@@ -212,7 +212,7 @@ def compose(skill_dir: Path, *, phase: str, criteria: list[str], manifest: list[
 
 # ------------------------------------------------------------------ legacy arm
 #
-# Skill versions before issue #6 (2026-09) have no brief template: the Review
+# Skill versions before 2026-09 have no brief template: the Review
 # brief was composed from prose sections in agent-operations.md. Kept so that
 # `--compare HEAD` across that boundary still runs the baseline arm — the two
 # compositions send the same role, mandate, diff instruction, and evidence rule,

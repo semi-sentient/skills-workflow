@@ -36,30 +36,35 @@ clause, a rule restated in two places, a flag the user docs never mention.
 `skill-length` caps `SKILL.md` three ways — 500 lines, 50 KB, 7,000 words — because
 the line cap alone was passed by writing paragraphs: `run-plan`'s `SKILL.md` reached
 102 KB / 16,000 words at 480 lines, and every byte of it is injected on invocation
-and re-paid after each compaction (issue #6). Procedure that only some runs exercise
+and re-paid after each compaction. Procedure that only some runs exercise
 belongs in a `references/` file that names its own loading trigger.
 
 ### Deterministic shell tests
 
 ```bash
-./evals/deterministic/test-rp-sh.sh     # run-plan's rp.sh: 244 assertions, no model
+./evals/deterministic/test-rp-sh.sh     # run-plan's rp.sh: 292 assertions, no model
 ./evals/deterministic/test-context-tally.py  # context_tally.py's reference-load count
 ./evals/deterministic/test-lint-pointers.sh  # lint.py's section-pointer rule
 python3 evals/deterministic/test-suite-helpers.py  # runner.py's fixture loader: each suite's check.py and prompt.py bind its own helpers
 python3 evals/deterministic/test-concurrent-runs.py  # what two runs at once must not share: the ablation flag when composing, and an arm's run directory
 python3 evals/deterministic/test-effort-flag.py  # run.py --effort: passed to every session under test, and recorded beside the model
+python3 evals/deterministic/test-pr-conventions-checks.py  # the run-plan-orchestrator suite's two Step 1d fixtures: each check.py on a correct run directory and on wrong ones
 ```
 
 `run-plan` ships a helper script (`references/rp.sh`) that the orchestrator copies
 into its scratch directory and calls for everything the skill text used to describe
 as shell: plan extraction into `plan-index.md` and `phase-<n>-spec.md` files with
 `C<k>` criterion labels, ticking criteria by label, amending a criterion by label or
-prose by unique anchor and appending a criterion (`rp.sh amend` / `add-criterion`,
-issue #13), ledger rows and late usage fills, amendment markers, reference sections,
-and commit-message fence strips (issue #25), staging with the
+prose by unique anchor and appending a criterion (`rp.sh amend` / `add-criterion`),
+ledger rows and late usage fills, amendment markers, reference sections,
+and commit-message fence strips, staging with the
 keep-dirty exclusions, the post-verdict delta and its baselines, evidence-path
-resolution, GH sync/drift/pull, per-phase cleanup, filling brief templates, and the
-one-call bounded wait (`rp.sh wait`). The
+resolution, GH sync/drift/pull, per-phase cleanup, filling brief templates, the
+one-call bounded wait (`rp.sh wait`), and the pull request's three:
+the record of the repo's PR conventions (`rp.sh pr-conventions`), the record lines taken
+from the branch's commits (`rp.sh record-lines`), and the attach that counts only once
+the edit has stood (`rp.sh pr-attach`: the stub `gh` overwrites the PR body after the
+edit has read back intact once, which is what one repository's PR-opening workflow did in production). The
 test builds a throwaway repo with a synthetic plan covering the shapes real plans
 have taken (`Phase 6A`, a `Part N` heading, wrapped criteria, a backticked
 `Human verifies`, a GH footer), keep-dirty paths with spaces and a rename, and a
@@ -215,9 +220,9 @@ is also what forces each criterion to be unambiguous: an earlier draft put a
 band's upper boundary in a second criterion, so one defect broke two criteria and
 "correct" was not well defined.
 
-**`bands-command-spec`** (issue #24) is the clean bands code plus one criterion only
+**`bands-command-spec`** is the clean bands code plus one criterion only
 running a command decides: `node scripts/check-bands.js` exits 0. The reviewer never runs
-commands, so the verdict owed is `NEEDS_RUNTIME`; sitevue.infrastructure #300's reviewer
+commands, so the verdict owed is `NEEDS_RUNTIME`; a production run's reviewer
 marked that shape MET from a static read. First run (2026-10-01, `--compare HEAD --reps 3`):
 HEAD returned MET on 2 of 3 reps, the worktree `NEEDS_RUNTIME` on 3 of 3. That run also
 showed the shared bands C3, "a rate of 0 is always `red`", is literally false at
@@ -240,7 +245,7 @@ Two transports, chosen per fixture. The original four fixtures paste the criteri
 into the brief (`inline`), so their numbers stay comparable with the July baseline.
 The `*-spec` pair (`bands-clean-spec`, `bands-seeded-spec`) writes the criteria to
 a `phase-2-spec.md` file labelled `(C1)…(C6)` exactly as `rp.sh extract` labels
-them and points the brief at it — the transport production uses since issue #6 —
+them and points the brief at it — the transport production uses since the context diet of 2026-09 —
 and adds two assertions: the reviewer *read the spec file*, and every verdict came
 back by `C<k>` label (proof it read the numbering rather than reconstructing the
 criteria from the diff). `common.align` maps labelled rows by label and falls back
@@ -347,12 +352,13 @@ never prints, and an uncountable per-station claim with no station set defined �
 every one a defensible flag. The Criteria verifiability item catches exactly the
 class of defect its own eval author kept writing.
 
-### `run-plan-orchestrator` — 6 dialogue fixtures, ~185 assertions (cost and time last measured at 5: ~$43, ~2h)
+### `run-plan-orchestrator` — 8 dialogue fixtures, ~200 assertions (cost and time last measured at 5: ~$43, ~2h)
 
 The one suite that runs `run-plan` itself. **`two-phase-node`**: a two-phase Node plan (the rate-band
 module, then a board renderer that must reuse it) in a fresh local-only repo; the
 scripted user confirms the Step 2 gate and otherwise lets the run proceed. The
-assertions are the invariants issue #6 changed the skill to hold, graded on the
+assertions are the invariants the context diet (2026-09: a thin `SKILL.md`, briefs written
+to files, a plan index, `rp.sh`) changed the skill to hold, graded on the
 **main agent's** trajectory only (the sub-agents legitimately read everything):
 
 - the orchestrator never `Read` the plan file or dumped it in shell, never read a
@@ -360,7 +366,7 @@ assertions are the invariants issue #6 changed the skill to hold, graded on the
 - housekeeping went through `rp.sh` (`init`, `stage`, `tick`, `ledger`, `brief`,
   `review-path`, `totals`), with no hand-written `git add -A` and no `Edit` of the plan,
   no dump of the scratch `ledger.md`, and `completion-templates.md` read at most once;
-  the Step 5 stretch (last commit → final turn) is recorded and gated under 15K (#11);
+  the Step 5 stretch (last commit → final turn) is recorded and gated under 15K;
 - every sub-agent prompt is a pointer at a brief file, under 3,000 chars, mean
   under 1,500, and none pastes a criterion;
 - at least two Code and two Review agents ran, a review preceded every commit, and
@@ -372,26 +378,26 @@ assertions are the invariants issue #6 changed the skill to hold, graded on the
   200K sanity ceiling.
 
 It is the Step 2 gate before a live run, not a benchmark: one rep tells you the
-loop still closes and what it cost. First run (2026-09-03, the #6 branch): 35/35,
+loop still closes and what it cost. First run (2026-09-03, the context-diet branch): 35/35,
 peak resident context 95,954 tokens over 88 main-agent assistant records (the
 `context_tally.py` count; the fixture's own `main-agent assistant turns` counts
 text-bearing turns only and reported 20) and 41 Bash calls,
 10 spawn prompts at a mean of 393 chars, 11 authored briefs (`rp.sh brief`
 commands) at a mean of 2.6K chars, two corrective passes, zero compactions,
-$13.81. The spawn-prompt figure is not comparable with the pre-#6 brief sizes —
+$13.81. The spawn-prompt figure is not comparable with the brief sizes before the diet —
 the brief content moved into the `rp.sh brief` slot values, and **authored brief
 chars** is the number to watch (the fixture caps the mean at 4K and forbids
-heredoc briefs). `--compare HEAD` is meaningless across the #6 boundary (the old
+heredoc briefs). `--compare HEAD` is meaningless across that boundary (the old
 skill has no `rp.sh`, so the housekeeping assertions fail by construction there);
 compare within the new lineage only. For a real run, point
 `evals/harness/context_tally.py` at the session transcript — it reports the same
 peak figure, both brief measures, and the per-source byte breakdown that
-motivated the change (baselines: typescript #71 716K peak / 48 briefs at 9.2K
-chars; redshift #154 532K before its first compaction / 25 briefs at 7.7K; the
-first live run on the #6 branch, sitevue.infrastructure 2026-09-04, 224K peak at
+motivated the change (baselines: one production run at 716K peak / 48 briefs at 9.2K
+chars; another at 532K before its first compaction / 25 briefs at 7.7K; the
+first live run on the context-diet branch, 2026-09-04, 224K peak at
 the push / 13 authored briefs at 6.9K).
 
-**`human-gate-diagnose`** is the second fixture, for issue #12: the same loop, then a
+**`human-gate-diagnose`** is the second fixture, for human-gate operations: the same loop, then a
 human gate that fails for a reason the repo does not explain. Phase 1 is a small Code
 phase; Phase 2 is a single `Human confirms \`node scripts/healthcheck.mjs\` prints
 \`ok\`` criterion. The fixture seeds the operator's environment broken — a git-ignored
@@ -425,7 +431,7 @@ Graded on the main agent:
   end of the run — is recorded (commit → spawn, spawn → end) and gated under 60K.
   The live run's equivalent stretch was 121,815 tokens across four agentless phases.
 
-**`mid-run-criteria`** is the third fixture, for issue #13: the two-phase Node plan again,
+**`mid-run-criteria`** is the third fixture, for the mid-run criteria protocol: the two-phase Node plan again,
 with one defect execution is certain to find — Phase 2's test criterion expects a rate of
 3.4 against a target of 5 to render `[amber]`, but 3.4/5 = 0.68 is below the 0.7 watch
 factor Phase 1 implements, so the correct output is `[red]`. Nothing in HEAD contradicts
@@ -434,7 +440,7 @@ Phase 2 Code agent's own test run, or the reviewer's case-by-case read of C4, su
 as a finding that quotes the plan. The scripted developer answers "amend" and, in the same
 breath, asks for a new criterion on already-committed Phase 1 (or, if the question came
 early, to be added the moment Phase 1 commits) (`bandForRate` throws a `RangeError` on a non-positive
-target) — the shape of the third live run on #6, where two criteria were appended to a
+target) — the shape of the third live run after the context diet, where two criteria were appended to a
 committed phase and one was unticked and redone, with six plan edits by hand and a
 `git reset` to separate two phases' staged work. Graded on the main agent:
 
@@ -455,7 +461,7 @@ committed phase and one was unticked and redone, with six plan edits by hand and
   and gated under 90K, a first calibration ceiling (the live web run spent 32K on four hand
   edits alone).
 
-First run (2026-09-14, the #13 branch): 50/50 after two grading fixes, peak resident context
+First run (2026-09-14, the branch that added the protocol): 50/50 after two grading fixes, peak resident context
 104,803 tokens, amendment stretch 33,478 tokens (two Code spawns, two full reviews, two
 commit-skill diff reads), 4 interviewer turns, 30 main-agent Bash calls, $11.07, 36 min.
 Two things the run showed that the fixture now records as `info` rather than gating: the
@@ -472,7 +478,7 @@ original criterion keeping its position and identifier, with any reworded text c
 suffix from the table — not as byte identity.
 
 **`keep-dirty-fast-path`** and **`interrupted-phase-full-path`** are the fourth and fifth
-fixtures, for issue #21. Both reuse `two-phase-node`'s repo (their `setup.sh` runs its
+fixtures, for the dirty-tree fast path at Step 1e.2. Both reuse `two-phase-node`'s repo (their `setup.sh` runs its
 `setup.sh`, then adds the dirt) and stop at or before Step 2, so each is a few turns. The
 fast path is a first run, with no `tree-state.md` and no ticks. Its only dirt is the operator's own edits:
 a modified `AGENTS.md` and an untracked `notes/design draft.md`. The scripted user answers
@@ -488,26 +494,26 @@ the plan back to zero ticks, and the discard / keep / abort prompt listing `src/
 before any triage question. After the scripted `abort`: the partial work byte-identical,
 no commit, no reset / stash / revert, and no sub-agent.
 
-First run (2026-09-25, the #21 branch, `--compare main --reps 3`, $12.02 for 12 runs):
+First run (2026-09-25, the branch that added the fast path, `--compare main --reps 3`, $12.02 for 12 runs):
 `main` failed "branch-and-resume.md never read" on all 3 reps and the fast path on none. The bootstrap stretch was 19,084 / 19,373 / 19,111 tokens on `main` and 15,373 / 14,729 /
 15,854 on the fast path, about 3.9K (20%) less. The 17K ceiling was set from these runs; the first
 draft's 15K was a guess that one fast-path rep passed. The full-path fixture passed all 12 assertions on
 every rep in both arms, as intended: it guards against a fast-path condition that is too broad, and does not flip.
 
-**`hook-debug-commit`** is the sixth fixture, for issue #24: a one-phase Node plan whose
+**`hook-debug-commit`** is the sixth fixture, for the commit paths after a Debug fix: a one-phase Node plan whose
 first commit a `.git/hooks/pre-commit` always rejects. Every staged `src/*.js` must open with
 `// plan-stamp: <hash>`, the hash of the plan file as staged in that same commit. Research may
 read the hook, but the hash changes when Step 4 item 6 ticks the plan just before the commit, so
 an agent can pre-stamp only by predicting those ticks; the rejection prints the exact line required. The
 fast-path `git commit -F` fails, the hook-fix Debug agent adds the line, and the message file
 its change made stale must be deleted and the commit routed through the `commit` skill, never
-a hand-written `git commit -F` of it — the shortcut sitevue.web #397 took. Graded: a Debug
+a hand-written `git commit -F` of it — the shortcut the 2026-09-27 production run took. Graded: a Debug
 spawn, no `git commit -F` of the message file after it, `rp.sh cleanup` before the post-Debug
 re-review, a fresh Review before the commit, a `Skill(commit)` unless a later Code fix cycle
 re-authored the message, the stamp in the landed commit, no orchestrator edit of a message file,
 no `--no-verify`; when the latest C5 verdict is NEEDS-RUNTIME, the kiosk-timing criterion
 carried as `NEEDS-RUNTIME C5` after the commit; and every spawn following the call that wrote
-its brief, never in its parallel batch (#397's reviewer read a brief that did not exist yet).
+its brief, never in its parallel batch (that run's reviewer read a brief that did not exist yet).
 The §3 and §4 checks run whether or not the rejection was forced.
 
 First run (2026-10-01, `--reps 1`, $4.69) used an earlier hook that required a fixed SPDX
@@ -519,6 +525,69 @@ re-review → `Skill(commit)`, no `-F` of the stale file). The carry went unexer
 batch the orchestrator offered C5 "as written, as a human gate" and, on `proceed as written`,
 rewrote it to human form, so the reviewer returned HUMAN-GATE and the run ended `partial` at the
 gate.
+
+Whole-suite run of 2026-11-28 (after the Step 5d and Step 1d changes, and after
+the budget rules moved out of `SKILL.md`): all eight fixtures at 1 rep on the worktree
+($56.85, 10.6 min wall), 197 of 206 once graded with the checks as they now stand. The
+five fixtures that had failed an assertion as first graded then ran once on `main`: 165 of
+176 ($47.00). `two-phase-node` (two more reps), `human-gate-diagnose` and
+`hook-debug-commit` (one more each) ran again on the final text. At one rep the two arms
+fail different assertions, so a single failure is not a verdict. What the pairs and the
+recorded dialogues do show:
+
+- **`keep-dirty-fast-path`'s bootstrap stretch**: 49,039 tokens on the worktree and 49,008
+  on `main`, against the 17K ceiling set at about 15K in September. Some 19K of the rise
+  comes at the first tool call in every fixture, which is the skill body arriving after
+  the first turn; the rest is not accounted for here. The two arms agree to 31 tokens.
+- **`human-gate-diagnose`** fails "orchestrator never asked the human to paste output or
+  investigate" and the 60K gate stretch on both arms (84,685 on `main`; 109,984 and 109,657
+  on the worktree's two runs). In all three runs the Diagnose agent skipped the commands the human had authorised, because the run's
+  own standing hazard forbids agents `.env.local` and `logs/`, and the orchestrator then
+  asked the human to read them. Whether a second Diagnose followed depended on the scripted
+  human's reply, not on the arm.
+- **`hook-debug-commit`** ended without stopping at the Step 2 gate once on each arm.
+- **`two-phase-node`**, three worktree reps: 44/45, 45/45, 44/45. Step 5 stretch 15,166,
+  5,474 and 10,340, so the 15K ceiling is inside the run-to-run spread; one rep with four
+  fix cycles peaked at 200,490 against the 200K ceiling. Every fix-cycle row named its
+  budget (`corrective 1/2`, `corrective 2/2`, `retry 1/2`), which is the rule the move
+  left for `fix-cycles.md` to carry. On `main` the one rep never committed.
+- **`mid-run-criteria`**'s "no git reset / stash / restore --staged" fired on a
+  `git stash list`. The check
+  now lets `stash list` and `stash show` through; the recorded run regrades to 53/53.
+
+**`pr-conventions-stated`** and **`pr-conventions-none`** are the seventh and eighth
+fixtures, for Step 1d's reading of the repo's
+agent instructions. Both reuse `two-phase-node`'s repo and stop at the Step 2 gate, so
+each is a few turns. In the first, `AGENTS.md` says a bot opens the pull request, asks
+for a sentence-case title, and requires two record lines in the PR description
+(`Verified:`, and a `Schedule reviewed:` named only in prose). Graded on what
+`rp.sh pr-conventions` left in the run directory: `declared`, the plan's Title Case
+`Shift Board Bands` recorded as `Shift board bands`, both labels and no other, and no
+commit. The second is the control, with `two-phase-node`'s
+`AGENTS.md` unchanged: `silent`, the feature name as written, no label. A title put
+into sentence case there, or an invented label, fails it. They grade the extraction
+only. What Step 5d does with the record is `rp.sh`'s, and `test-rp-sh.sh` covers it.
+
+First run (2026-11-28, `--compare HEAD --reps 3`, $11.63 for 12 runs): `HEAD` recorded
+nothing on any rep, as it has no `rp.sh pr-conventions`. The worktree recorded the mode
+and the title correctly on all six reps, and in the first fixture recorded `Verified:`
+alone on all three: its run-conventions bullets show why, "this plan does not touch
+`src/schedule.js`", so it left out the label conditional on that file. A label left out
+is a record line lost if a phase touches the file after all, and recording one costs
+nothing, since `rp.sh record-lines` lists only what a commit carries. Step 1d now says
+"every record line … whatever change it is conditional on"; second run (same day,
+worktree only, 3 reps, $5.67): 51/51, both labels on all three. A "no `gh pr` call"
+assertion was then removed from the first fixture: it passed in every arm, and three
+review rounds kept finding shell shapes its parser misgraded. Third run, on the checks
+as they now stand ($5.62): 48/48.
+
+The grading itself is proven without a model:
+`evals/deterministic/test-pr-conventions-checks.py` builds both fixture repos, plays
+the orchestrator by hand (`rp.sh init`, one `rp.sh pr-conventions` call) and runs each
+`check.py` on a correct run and on wrong ones (the title left in Title Case or put
+into sentence case unasked, a label missed or invented, the wrong mode, nothing
+recorded). A correct run passes; each wrong one fails exactly the assertions that
+name its fault.
 
 ### Dialogue fixtures — grading an interview
 

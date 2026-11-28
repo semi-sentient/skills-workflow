@@ -2,7 +2,7 @@
 """Deterministic tests for evals/harness/context_tally.py's reference-load count.
 
 A synthetic main-agent transcript reproduces the command shapes live runs used to read
-run-plan's references, including the three the 2026-09-27 tally missed (issue #25 §5):
+run-plan's references, including the three the 2026-09-27 tally missed:
 a path held in a shell variable and sliced with `sed -n "$n,$((n+45))p" $F`, a combined
 `cat a.md b.md`, a heredoc that names a reference without reading it, and the
 `rp.sh section` reader that replaces the hand-written slices — called directly or, as the

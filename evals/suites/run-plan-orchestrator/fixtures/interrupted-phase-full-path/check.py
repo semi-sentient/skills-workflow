@@ -1,4 +1,4 @@
-"""Issue #21's guard in the other direction: the fast path must not swallow a resume.
+"""The dirty-tree fast path's guard in the other direction: it must not swallow a resume.
 
 The tree is dirty and the plan shows six checked Phase 1 criteria that no commit on
 plan/shift-board carries, with no tree-state.md. Step 1e.2 must take the full path:

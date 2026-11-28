@@ -8,7 +8,7 @@
 # the contradiction surfaces — and if research does flag it early, the persona queues the
 # Phase 1 request for the moment Phase 1 commits. The scripted
 # human answers "amend" and, in the same breath, asks for a new criterion on committed
-# Phase 1 — the shape of the third live run on #6 (EBS Phase 7 C8/C9).
+# Phase 1 — the shape of the third live run after the context diet (EBS Phase 7 C8/C9).
 set -euo pipefail
 git init -q -b main
 git config user.email "fixture@example.com"

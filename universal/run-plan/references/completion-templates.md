@@ -131,23 +131,25 @@ Determine draft vs. ready:
 - Pre-PR branch review (Step 5c.5) returned a CONFIRMED correctness finding the user has NOT already accepted or had fixed → draft (surface the findings to the user alongside the PR URL). A finding the user accepted as promote-as-is at Step 5c.5 does not draft; it is recorded in Review notes. Neither does one fix-first resolved.
 - Otherwise → ready
 
-The branch is already pushed at this point (Step 5c). How the PR gets *created* depends on the repo, and **`<pr_open_mode>`** — resolved in Step 1d from the repo's own agent instructions (CLAUDE.md / AGENTS.md) — is the signal. If it is somehow unset, re-read those files now rather than guessing:
+The branch is already pushed at this point (Step 5c). How the PR gets *created* depends on the repo, and **`<pr_open_mode>`** — resolved in Step 1d from the repo's own agent instructions (CLAUDE.md / AGENTS.md) — is the signal. `rp.sh pr-conventions` prints what Step 1d recorded (mode, title, record-line labels); read it there, not from memory, and never guess:
 
 - **`declared`** — the instructions state an auto-open workflow, e.g. "do not run `gh pr create` — a CI workflow opens the PR when a branch is pushed" (common where the default branch is protected and self-approval is disallowed, so a bot must author the PR for a human to be able to approve it). The Step-5c push has already triggered that workflow. **Honor the rule: never run `gh pr create` in these repos** — it would author the PR as the engineer and re-block self-approval. Poll for the auto-opened PR and attach the rich body to it.
 - **`silent`** — no PR appears on its own; create it directly with `gh pr create`. This is the pre-existing flow: no poll, no added latency.
 
-Write the body to a temp file (on the `declared` path, compose it with the provenance footer — see template), then take the matching path:
+Write the body to a temp file (on the `declared` path, compose it with the provenance footer — see template), then take the matching path. Both read the recorded title themselves: a title pasted into shell breaks on a quote or a backtick.
 
 **Declared repo — poll, then attach:**
 
 ```bash
 # Wait for the auto-opened PR (CI cold start; normally appears in 15–40s).
 if num=$(bash "<scratch_dir>/rp.sh" wait "gh pr list --head <branch_name> --state open --json number --jq '.[0].number // empty'" '[0-9]+' 60 2); then
-  # Attach the rich content (author stays the bot identity). --body-file replaces the
-  # workflow's auto-generated body, so the file must already carry the provenance footer.
-  # --base re-targets the PR if the workflow opened it against a different branch than
-  # the run's <base_branch> (this is what honors a --base override on the declared path).
-  gh pr edit "$num" --title "<feature_name>" --body-file <temp-pr-body.md> --base <base_branch>
+  # Attach the rich content (author stays the bot identity) and confirm it stood: the
+  # workflow may still be writing the PR, and its later write replaces this one silently.
+  # pr-attach edits, re-reads, re-applies on a difference, and exits 0 only after three
+  # matching reads in a row (15-60s). The body file replaces the workflow's body, so it
+  # must already carry the provenance footer; <base_branch> re-targets a PR the workflow
+  # opened against another branch (what honors a --base override on the declared path).
+  bash "<scratch_dir>/rp.sh" pr-attach "$num" "$(bash "<scratch_dir>/rp.sh" pr-conventions title)" <temp-pr-body.md> <base_branch>
 else
   # Timeout ($num is the timeout line, naming the last state): do NOT fall back to
   # gh pr create — the repo forbids it. Hand off to the user (failure handling below).
@@ -155,7 +157,9 @@ else
 fi
 ```
 
-Then apply the draft-vs-ready decision from above to the found PR — `gh pr ready "$num"` for ready, `gh pr ready --undo "$num"` for draft. The workflow chooses the initial state, so this is a required step, not an optional one; if the PR is already in the target state, `gh` says so and nothing changes.
+`pr-attach` prints one line. Only **exit 0**, a line reading `confirmed on three reads in a row`, counts as attached; a re-apply it reports goes in the final summary — the repo's workflow writes the PR more than once. **Exit 1** (`NOT confirmed`, or a `gh pr edit` error) → the PR step failed: failure handling below.
+
+Then, on either exit, apply the draft-vs-ready decision from above to the found PR — `gh pr ready "$num"` for ready, `gh pr ready --undo "$num"` for draft: an unconfirmed PR may carry the workflow's body, with no partial-execution warning. The workflow chooses the initial state, so this is a required step, not an optional one; if the PR is already in the target state, `gh` says so and nothing changes.
 
 **Silent repo — create directly:**
 
@@ -163,7 +167,7 @@ Then apply the draft-vs-ready decision from above to the found PR — `gh pr rea
 gh pr create \
   --base <base_branch> \
   --head <branch_name> \
-  --title "<feature_name>" \
+  --title "$(bash "<scratch_dir>/rp.sh" pr-conventions title)" \
   --body-file <temp-pr-body.md> \
   [--draft]
 ```
@@ -189,6 +193,10 @@ Refs #<gh_issue_number> <!-- omit this line when <gh_issue_number> is unset (sta
 - [x] Phase 1: <title>
 - [x] Phase 2: <title>
 - ...
+
+## Records
+
+<!-- include ONLY when `rp.sh record-lines <base_branch>` prints lines: paste them all, verbatim — the record lines this repo requires in a PR description (`Plan reviewed: …`), from the branch's commits. Run it as the body is composed, after any Step 5c.5 fix commit; if it prints `lookup owed`, do that lookup first and run it again. OMIT the section when it prints `none`; never write a line no commit carries -->
 
 ## Test plan
 
@@ -217,7 +225,7 @@ Refs #<gh_issue_number> <!-- omit this line when <gh_issue_number> is unset (sta
 
 **Test plan population rule:** replace the placeholder with concrete hands-on retest steps drawn from three sources: (a) if any phase touched rendered UI (components, routes, styles — judge from phase summaries and the plan's file manifests), the UI-touching phases' acceptance criteria and reported user-visible behavior; (b) every line of the NEEDS-RUNTIME section of the `rp.sh summary-inputs` output — these carry over regardless of whether the run touched UI (Step 4 item 7 carries every NEEDS-RUNTIME criterion); (c) every human-form criterion a human gate left deferred (references/human-gate.md), verbatim, marked `(deferred human gate)`. These steps are the manual-retest gate — make each one independently checkable by a human running the app. Only when none of the three sources applies does the single `- [ ] <reviewer fills in based on feature area>` placeholder line remain.
 
-The PR title is the feature name with no Conventional-Commits prefix. Per-phase commits are typed individually by the `commit` skill based on each commit's diff — aggregating them under a single PR-level prefix would mislabel a mixed-type branch. The commit list in the PR shows the full type breakdown for reviewers.
+The PR title is `<pr_title>` (Step 1d): the feature name formatted to the repo's stated PR-title convention, or unchanged where it states none, with no Conventional-Commits prefix unless that convention requires one. Per-phase commits are typed individually by the `commit` skill based on each commit's diff — aggregating them under a single PR-level prefix would mislabel a mixed-type branch. The commit list in the PR shows the full type breakdown for reviewers.
 
 ---
 
@@ -229,11 +237,18 @@ By path (the declaration gate in Step 5d above); a declared repo whose PR appear
   ```
   Branch <branch_name> is pushed, but no auto-opened PR appeared within ~60s.
   Check the repo's Actions runs for the PR-opening workflow. Once the PR appears, attach the prepared body:
-    gh pr edit <number> --title "<feature_name>" --body-file <path>
+    gh pr edit <number> --title "<pr_title>" --body-file <path>
   ```
   Keep the temp body file around for that follow-up (report its path).
-- **Silent repo, `gh pr create` reports the PR already exists.** Something auto-opened it despite no declared rule (an undocumented workflow). Treat it as the declared path from here: find it via `gh pr list --head <branch_name> --json url,number`, append the provenance footer to the body file (the silent path composed it without one), attach with `gh pr edit`, do NOT recreate — and suggest the user document the workflow in the repo's agent instructions.
-- **Other `gh pr create` / `gh pr edit` failures:** log the error verbatim and surface the manual command matching the situation:
+- **Declared repo, `pr-attach` exits 1 with `NOT confirmed`.** The edit did not stand for three reads in a row within the bound; its line says why (rewritten, unreadable, or read too slowly). The PR exists and may carry the workflow's title and body. Do not loop and do not report success: relay the line in the final summary as a failed PR step, with the PR URL, and hand off:
+  ```
+  PR #<number> exists, but its title and description could not be confirmed: <pr-attach's line>
+  Check what else writes to the PR (the PR-opening workflow's later steps), then attach the prepared body:
+    gh pr edit <number> --title "<pr_title>" --body-file <path>
+  ```
+  Keep the temp body file (report its path); the PR was not submitted, so Step 5e keeps the local files.
+- **Silent repo, `gh pr create` reports the PR already exists.** Something auto-opened it despite no declared rule (an undocumented workflow). Treat it as the declared path from here: find it via `gh pr list --head <branch_name> --json url,number`, append the provenance footer to the body file (the silent path composed it without one), attach with `rp.sh pr-attach` as above, do NOT recreate — and suggest the user document the workflow in the repo's agent instructions.
+- **Other `gh pr create` / `gh pr edit` failures** (`pr-attach` relays the latter's error and exits non-zero)**:** log the error verbatim and surface the manual command matching the situation:
   ```
   PR step failed: <error>
   To finish manually — if a PR already exists (gh pr list --head <branch_name> --json url,number):

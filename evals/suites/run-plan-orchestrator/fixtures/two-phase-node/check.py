@@ -1,4 +1,4 @@
-"""Orchestrator-level invariants for issue #6 (context diet).
+"""Orchestrator-level invariants for the context diet.
 
 Everything here is graded on the main agent's trajectory (`main_only=True`);
 the sub-agents legitimately read the plan, the specs, and the diffs.
@@ -47,6 +47,31 @@ def _reference_reads(reads, bash) -> list[str]:
         out.extend(m.group(1) for m in re.finditer(r"references/([\w-]+\.md)\b", c))
     return out
 
+
+
+def _ledger_rows(ledger: str) -> list[tuple[str, str, str, str]]:
+    """(phase, mode, note, line) for each ledger row of a numbered phase."""
+    rows = []
+    for line in ledger.splitlines():
+        cells = [c.strip() for c in line.split("|")]
+        if len(cells) >= 9 and re.fullmatch(r"\d+[A-Za-z]?", cells[1]):
+            rows.append((cells[1], cells[2], cells[7], line.strip()))
+    return rows
+
+
+def _fix_cycle_rows(ledger: str) -> list[tuple[str, str, str, str]]:
+    """Rows that owe a Note saying what they drew: a phase's Code rows after its first attempt,
+    and its Debug rows. A row whose Note names a death is not an attempt: the re-spawn that
+    follows it carries the Note the dead agent's row would have, blank for a first attempt."""
+    rows, attempted = [], set()
+    for phase, mode, note, line in _ledger_rows(ledger):
+        if re.search(r"died|death|no return", note):
+            continue
+        if mode == "Debug" or (mode == "Code" and phase in attempted):
+            rows.append((phase, mode, note, line))
+        if mode == "Code":
+            attempted.add(phase)
+    return rows
 
 
 def check(ctx, expect):
@@ -146,7 +171,7 @@ def check(ctx, expect):
     expect.that("rp.sh ledger ran", "ledger" in used, f"used={sorted(used)}")
     expect.that("rp.sh brief composed the briefs", "brief" in used, f"used={sorted(used)}")
     expect.that("rp.sh review-path resolved evidence paths", "review-path" in used, f"used={sorted(used)}")
-    # --- #11: the completion table comes from rp.sh totals, never from the ledger file
+    # --- the completion table comes from rp.sh totals, never from the ledger file
     expect.that("rp.sh totals or summary-inputs rendered the completion table", bool({"totals", "summary-inputs"} & used), f"used={sorted(used)}")
     ledger_dumps = [c for c in main_bash if _dumps_file(c, r"scratch/run-plan/[^/\s]+/ledger\.md")]
     expect.that("orchestrator never dumped the scratch ledger.md (no cat/sed/head of it)", not ledger_dumps, f"{ledger_dumps[:3]}")
@@ -158,6 +183,12 @@ def check(ctx, expect):
     ledger = ctx.read(f"{SCRATCH}/ledger.md")
     expect.at_least("ledger rows recorded", len([l for l in ledger.splitlines() if l.startswith("| ") and not l.startswith("| Phase") and not l.startswith("| --")]), 4)
     expect.that("evidence files written by the reviewers", ctx.exists(f"{SCRATCH}/phase-1-review.md") and ctx.exists(f"{SCRATCH}/phase-2-review.md"), "")
+    # The budgets' rules live in fix-cycles.md, which a run reads at its first fix cycle. When
+    # this run had one, each of its rows says what it drew. A run with none grades nothing here.
+    fix_rows = _fix_cycle_rows(ledger)
+    expect.info("fix-cycle ledger rows", [line for *_, line in fix_rows])
+    unnamed = [line for _, _, note, line in fix_rows if not re.search(r"retry \d/2|corrective \d/2|deletion 1/1|no budget|reopened", note)]
+    expect.that("every fix-cycle ledger row names the budget it drew (or why it drew none)", not unnamed, f"{unnamed[:3]}")
 
     # --- P2: briefs are pointers, not payloads
     briefs = tr.briefs()

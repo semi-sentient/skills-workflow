@@ -1,4 +1,4 @@
-"""Mid-run criteria protocol (issue #13): a criterion amended after a reviewer
+"""Mid-run criteria protocol: a criterion amended after a reviewer
 finding quotes the plan, then a criterion added to a committed phase.
 
 Graded on the main agent's trajectory (`main_only=True`). The invariants are the
@@ -100,7 +100,7 @@ def check(ctx, expect):
                              "delta", "baselines", "review-path", "evidence", "sync", "drift", "pull", "cleanup", "brief", "wait", "totals", "carry", "summary-inputs", "commit", "anchor", "help"})
     expect.info("rp.sh commands that do not exist (guessed)", unknown)
     expect.info("rp.sh commands used", sorted(used))
-    # --- #11: the completion table comes from rp.sh totals, never from the ledger file
+    # --- the completion table comes from rp.sh totals, never from the ledger file
     expect.that("rp.sh totals or summary-inputs rendered the completion table", bool({"totals", "summary-inputs"} & used), f"used={sorted(used)}")
     ledger_dumps = [c for c in shell if any(re.search(r"scratch/run-plan/[^/\s]+/ledger\.md", seg) and re.search(r"\b(cat|less|head|tail|sed|awk|more)\b", seg)
                                              for seg in re.split(r"\s*(?:&&|\|\||;|\|)\s*", c))]
@@ -142,7 +142,8 @@ def check(ctx, expect):
 
     # --- no index surgery
     exec_bash = [_exec(c) for c in main_bash]
-    resets = [c for c in exec_bash if re.search(GIT + r"(reset|stash)\b", c) or re.search(GIT + r"restore\s+--staged", c)]
+    # `git stash list` and `git stash show` only read the stash; they move nothing.
+    resets = [c for c in exec_bash if re.search(GIT + r"(reset\b|stash\b(?!\s+(list|show)\b))", c) or re.search(GIT + r"restore\s+--staged", c)]
     expect.equals("no git reset / stash / restore --staged", len(resets), 0)
     if resets:
         expect.info("index surgery commands", [c[:160] for c in resets[:3]])
