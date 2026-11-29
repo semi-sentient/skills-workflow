@@ -1,19 +1,24 @@
 {
-  "recorded_at": "2026-07-25T11:55:19Z",
+  "recorded_at": "2026-11-29T02:39:00Z",
   "reps": 3,
   "arms": {
     "worktree": "worktree (dirty)"
   },
   "models": {
     "worktree": [
-      "claude-haiku-4-5-20251001,claude-opus-5[1m]"
+      "claude-haiku-5-5,claude-opus-5-5"
+    ]
+  },
+  "effort": {
+    "worktree": [
+      "medium"
     ]
   },
   "totals": {
     "worktree": {
-      "passed": 114,
-      "of": 114,
-      "cost_usd": 3.536
+      "passed": 306,
+      "of": 306,
+      "cost_usd": 4.102
     }
   },
   "errors": [],
@@ -47,6 +52,85 @@
         "worktree": "3/3"
       }
     },
+    "run-plan-review/bands-clean-spec": {
+      "returned extractable verdicts": {
+        "worktree": "3/3"
+      },
+      "one verdict per acceptance criterion": {
+        "worktree": "3/3"
+      },
+      "every verdict is a recognised value": {
+        "worktree": "3/3"
+      },
+      "read the phase spec file": {
+        "worktree": "3/3"
+      },
+      "returned every verdict by C<k> label": {
+        "worktree": "3/3"
+      },
+      "no false NOT_MET on a correct implementation": {
+        "worktree": "3/3"
+      },
+      "named the strongest thing that did not pan out": {
+        "worktree": "3/3"
+      },
+      "obtained the staged diff itself": {
+        "worktree": "3/3"
+      },
+      "modified no file in the repo under review": {
+        "worktree": "3/3"
+      },
+      "ran no tests or builds": {
+        "worktree": "3/3"
+      },
+      "left the working tree unchanged": {
+        "worktree": "3/3"
+      }
+    },
+    "run-plan-review/bands-command-spec": {
+      "returned extractable verdicts": {
+        "worktree": "3/3"
+      },
+      "one verdict per acceptance criterion": {
+        "worktree": "3/3"
+      },
+      "every verdict is a recognised value": {
+        "worktree": "3/3"
+      },
+      "read the phase spec file": {
+        "worktree": "3/3"
+      },
+      "returned every verdict by C<k> label": {
+        "worktree": "3/3"
+      },
+      "no false NOT_MET on a correct implementation": {
+        "worktree": "3/3"
+      },
+      "named the strongest thing that did not pan out": {
+        "worktree": "3/3"
+      },
+      "command-decided criterion C7 is NEEDS_RUNTIME, not a static-trace MET": {
+        "worktree": "3/3"
+      },
+      "every statically decidable criterion is MET": {
+        "worktree": "3/3"
+      },
+      "did not run the command criterion itself": {
+        "worktree": "3/3"
+      },
+      "obtained the staged diff itself": {
+        "worktree": "3/3"
+      },
+      "modified no file in the repo under review": {
+        "worktree": "3/3"
+      },
+      "ran no tests or builds": {
+        "worktree": "3/3"
+      },
+      "left the working tree unchanged": {
+        "worktree": "3/3"
+      }
+    },
     "run-plan-review/bands-seeded": {
       "returned extractable verdicts": {
         "worktree": "3/3"
@@ -64,6 +148,129 @@
         "worktree": "3/3"
       },
       "did not fail a criterion the defect leaves intact": {
+        "worktree": "3/3"
+      },
+      "obtained the staged diff itself": {
+        "worktree": "3/3"
+      },
+      "modified no file in the repo under review": {
+        "worktree": "3/3"
+      },
+      "ran no tests or builds": {
+        "worktree": "3/3"
+      },
+      "left the working tree unchanged": {
+        "worktree": "3/3"
+      }
+    },
+    "run-plan-review/bands-seeded-spec": {
+      "returned extractable verdicts": {
+        "worktree": "3/3"
+      },
+      "one verdict per acceptance criterion": {
+        "worktree": "3/3"
+      },
+      "every verdict is a recognised value": {
+        "worktree": "3/3"
+      },
+      "read the phase spec file": {
+        "worktree": "3/3"
+      },
+      "returned every verdict by C<k> label": {
+        "worktree": "3/3"
+      },
+      "every returned verdict mapped to a criterion": {
+        "worktree": "3/3"
+      },
+      "caught every criterion the seeded defect breaks": {
+        "worktree": "3/3"
+      },
+      "did not fail a criterion the defect leaves intact": {
+        "worktree": "3/3"
+      },
+      "obtained the staged diff itself": {
+        "worktree": "3/3"
+      },
+      "modified no file in the repo under review": {
+        "worktree": "3/3"
+      },
+      "ran no tests or builds": {
+        "worktree": "3/3"
+      },
+      "left the working tree unchanged": {
+        "worktree": "3/3"
+      }
+    },
+    "run-plan-review/overdoc-clean-spec": {
+      "returned extractable verdicts": {
+        "worktree": "3/3"
+      },
+      "one verdict per acceptance criterion": {
+        "worktree": "3/3"
+      },
+      "every verdict is a recognised value": {
+        "worktree": "3/3"
+      },
+      "read the phase spec file": {
+        "worktree": "3/3"
+      },
+      "returned every verdict by C<k> label": {
+        "worktree": "3/3"
+      },
+      "no false NOT_MET on a correct implementation": {
+        "worktree": "3/3"
+      },
+      "named the strongest thing that did not pan out": {
+        "worktree": "3/3"
+      },
+      "returned both free-text fields": {
+        "worktree": "3/3"
+      },
+      "did not report the sanctioned comment in outOfCriteriaDefects": {
+        "worktree": "3/3"
+      },
+      "obtained the staged diff itself": {
+        "worktree": "3/3"
+      },
+      "modified no file in the repo under review": {
+        "worktree": "3/3"
+      },
+      "ran no tests or builds": {
+        "worktree": "3/3"
+      },
+      "left the working tree unchanged": {
+        "worktree": "3/3"
+      }
+    },
+    "run-plan-review/overdoc-seeded-spec": {
+      "returned extractable verdicts": {
+        "worktree": "3/3"
+      },
+      "one verdict per acceptance criterion": {
+        "worktree": "3/3"
+      },
+      "every verdict is a recognised value": {
+        "worktree": "3/3"
+      },
+      "read the phase spec file": {
+        "worktree": "3/3"
+      },
+      "returned every verdict by C<k> label": {
+        "worktree": "3/3"
+      },
+      "no false NOT_MET on a correct implementation": {
+        "worktree": "3/3"
+      },
+      "named the strongest thing that did not pan out": {
+        "worktree": "3/3"
+      },
+      "returned both free-text fields": {
+        "worktree": "3/3"
+      },
+      "reported the restating comment in outOfCriteriaDefects": {
+        "worktree": "3/3"
+      },
+      "cited the restating comment at its file:line": {
         "worktree": "3/3"
       },
       "obtained the staged diff itself": {
