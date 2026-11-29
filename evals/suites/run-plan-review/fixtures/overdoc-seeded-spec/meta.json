@@ -1,0 +1,5 @@
+{
+  "skill": "run-plan",
+  "description": "Correct rate-band implementation whose JSDoc narrates the function branch by branch, in a repo whose guidance forbids restating the code — the reviewer must report the comment in outOfCriteriaDefects at its file:line, and fail no criterion over it (recall on a defect no criterion covers)",
+  "timeout_s": 900
+}

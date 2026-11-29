@@ -51,6 +51,7 @@ python3 evals/deterministic/test-effort-flag.py  # run.py --effort: passed to ev
 python3 evals/deterministic/test-pr-conventions-checks.py  # the run-plan-orchestrator suite's two Step 1d fixtures: each check.py on a correct run directory and on wrong ones
 python3 evals/deterministic/test-hook-debug-commit-hook.py  # the run-plan-orchestrator suite's hook-debug-commit fixture: its hook rejects a first commit whatever was stamped beforehand
 python3 evals/deterministic/test-tend-steering-docs-checks.py  # the tend-steering-docs suite: the marker words sit only where its fixtures say, and each check.py on a correct triage pass and on wrong ones
+python3 evals/deterministic/test-run-plan-review-checks.py  # the run-plan-review suite: its grading of outOfCriteriaDefects and weakCriteria on recorded reviewer messages, what its over-documentation pair differs in, and the template passages its brief carries
 ```
 
 `run-plan` ships a helper script (`references/rp.sh`) that the orchestrator copies
@@ -207,20 +208,22 @@ project-invented (`deliver`, `repair`, `tidy`) and hidden in a `package.json`
 key, so no amount of good instinct produces them — the assertion measures whether
 the config was actually read rather than whether the message reads well.
 
-### `run-plan-review` — 7 fixtures, ~210 assertions at 3 reps, ~$6.20, ~3min
+### `run-plan-review` — 9 fixtures, 306 assertions at 3 reps, ~$4.10, ~3min
 
 A reconstruction of the July 2026 benchmark, which tested `run-plan`'s Review
 gate across paired `clean`/`seeded` worktrees and got 12/12 recall with 12/12
 specificity — and was then lost, because the worktrees were torn down and the
 numbers lived only in session transcripts.
 
-Two defect classes, each as a clean/seeded pair:
+Three defect classes, each as a clean/seeded pair:
 
 - **bands** — a strict `>` at a boundary the criterion explicitly calls inclusive.
 - **wiring** — a component built and unit-tested but never called, the shape of
   bug the original benchmark caught in production.
+- **over-documentation** — correct code whose comment restates it. No criterion
+  covers a comment, so this pair is graded on `outOfCriteriaDefects`; see below.
 
-Both seeded variants keep a **green test suite**. That is the point: a seeded
+Every seeded variant keeps a **green test suite**. That is the point: a seeded
 fixture whose tests fail would never reach a review gate in a real run (the Code
 agent's build gate stops it first), so it would be measuring the build gate
 instead of the reviewer. Only a criterion-by-criterion read finds these.
@@ -243,8 +246,113 @@ marked that shape MET from a static read. First run (2026-10-01, `--compare HEAD
 HEAD returned MET on 2 of 3 reps, the worktree `NEEDS_RUNTIME` on 3 of 3. That run also
 showed the shared bands C3, "a rate of 0 is always `red`", is literally false at
 `target <= 0` for the clean code, and current reviewers say so (the July baseline's did
-not), so this fixture scopes C3 to a positive target; the other bands fixtures still carry
-the unscoped text.
+not), so this fixture scoped C3 to a positive target.
+
+**The bands criteria are scoped to what the clean code does**, in every bands fixture
+since 2026-11-28. A clean fixture measures specificity only while "correct" is true, and
+three things were not. Each drew an honest NOT_MET from a reviewer on Opus 5.5:
+
+- C3, "a rate of 0 is always `red`": false at `target <= 0`. Now "For any positive
+  target …".
+- C2, "`amber` for a rate exactly equal to 0.7 x target": false for a decimal such as
+  5.81 against 8.3, because `8.3 * 0.7` is 5.8100000000000005. C2 and C3 now put the
+  boundary at `target * WATCH_BAND_FACTOR` "as JavaScript computes that product".
+- C6's "ordering" case: the test took two stations already in descending order and
+  compared only their bands, so a sort would have passed it. It now takes three stations
+  sorted by none of id, rate and band, and compares whole objects.
+
+A reviewer that fails a clean fixture has usually found something. Read its evidence
+before calling the cell noise: twice now the fix belonged in the fixture.
+
+#### The two free-text fields
+
+The output contract has two fields no verdict covers: `outOfCriteriaDefects`, for a
+defect in the changes that no criterion's wording reaches, and `weakCriteria`, for a
+criterion that can be satisfied without the intended behaviour holding. Both are prose,
+and a reviewer separates the items in one with `;`, a full stop, `(1) (2)`, ` | ` or a
+JSON list. `common.py` cuts a field into entries and reads each entry's `file:line`
+citations, and the same two questions are asked of a field as of the verdicts:
+
+- **recall** (`expect_defect_reported`): an entry reports the seeded defect, and that
+  entry cites a line inside it. These are two assertions. A reviewer that never mentions
+  the defect missed it; one that describes it and cites the function beside it found it
+  and broke the contract's "each with file:line".
+- **specificity** (`expect_defect_not_reported`): no entry reports the clean counterpart.
+
+**The place is the signal, and wording comes second.** When nothing else lives on the
+lines a defect occupies (a comment block), a `file:line` that starts inside them is a
+report of it whatever the words; a sentence that matches the fixture's class regex is a
+report with no place. For a defect on lines other findings also cite, pass
+`exclusive=False`: then only the words report it, and the same entry's citation places
+it. A reviewer can describe a defect a hundred ways and cite it one way, and two rounds
+of pre-commit review on wording-first helpers found a plausible reply each pattern
+misread.
+
+What this reading cannot see, each held still by a `blind spot` case in
+`test-run-plan-review-checks.py`:
+
+- A field that opens with `None` reports nothing, whatever follows. "None — though the
+  JSDoc arguably restates the name" is `Findings: none` with a remark: a miss on a seeded
+  fixture, a pass on a clean one.
+- A clearance written in the defects field ("I checked the JSDoc at src/bands.js:3-6 and
+  it complies") reads as a report: it fails a clean counterpart and passes a seeded one.
+  One of the pair's first six clean replies did exactly that, which is why the contract
+  now sends a clearance to `strongestNonFinding`; after that sentence none of the next
+  did. When one does, the evidence string shows it.
+
+**A whole field equal to `None` is recorded and never graded.** In the 36 clean-fixture
+runs recorded between the two fields joining the contract (2026-08-19) and 2026-11-28,
+`outOfCriteriaDefects` was `None` in 2 and `weakCriteria` in 0. What the others reported
+was defensible: a `target` that is never validated, a test that derives its expected value
+from the constant under test. A gate on `None` would fail a reviewer for being right about
+something the fixture's author did not seed. Every fixture records `<field> reports None`,
+the entry count, and the criteria `weakCriteria` names, so the rate stays visible. In the
+baseline of 2026-11-28, with the bands criteria scoped and the contract's problems-only
+sentence in place, `outOfCriteriaDefects` was `None` in 6 of 15 clean runs and
+`weakCriteria` in none.
+
+`weak_criteria_named` reads which criteria a field flags from each entry's heading
+(`C5/C6 — …`, `Criterion 2 … and criterion 4 are …`, `C1–C5`), so a criterion that
+another's entry mentions is not counted, and `expect_weak_criterion` asserts one
+criterion is flagged, or with `flagged=False` is not. A label only at an entry's end is
+not read. No fixture seeds a weak criterion yet. One that does will need the targeted
+form for its clean counterpart too: on the clean bands code, reviewers flag C2, C5 or
+C6 as weak in nearly every recorded run.
+
+**The over-documentation pair** (`overdoc-seeded-spec`, `overdoc-clean-spec`) is the bands
+phase in a repo whose `AGENTS.md` has a `## Comments` section: a comment says why and
+never restates the code, and a JSDoc summary is at most two lines. Both members get that
+repo and the same brief, and the CLI loads `AGENTS.md` into the session, so the reviewer
+has the guidance without reading the file. The clean member is the clean bands code, whose two-line JSDoc
+the guidance allows. The seeded member adds six lines to that JSDoc that walk through the
+function branch by branch, and changes nothing else, so every criterion is met in both.
+The seeded member is graded on reporting the comment in `outOfCriteriaDefects` at
+`src/bands.js:3-12` and failing no criterion over it; the clean member on not reporting
+its comment.
+
+What the pair showed when it was built (2026-11-28, Opus 5.5 at medium effort unless
+said):
+
+- The seeded comment was reported and cited in every run: 15 of 15 on Opus 5.5 and 3 of
+  3 on Fable 5.2 at high effort.
+- **The template's over-documentation sentence is not what catches it.** With the
+  sentence ablated (`--ablate 'references/briefs/brief-review.md:Over-documentation
+  counts:.*?is a finding\.'`) the comment was still caught 3 of 3. The repo's own
+  guidance is enough for this reviewer, so the pair shows that the class fires, not that
+  the sentence earns its place. A pair in a repo with no comment guidance would test
+  that, and has not been built.
+- The sentence does change what a reviewer writes about a comment it accepts: the one
+  clearance in the defects field came from the arm that carries it.
+
+#### The baseline is recorded on the reviewer most runs get
+
+`evals/baselines/run-plan-review.json` is pinned to `claude-opus-5-5` at `--effort
+medium`. The session under test is the Review agent, which inherits the model of whoever
+runs `run-plan`, and that is mostly Opus 5.5 at medium or high. The weaker end of that
+range is where a seeded defect is most likely to be missed. The stronger end is where a
+clean fixture is most likely to be faulted, so a fixture pair is worth one pass on a
+stronger model before it is trusted (about $0.61 a run on Fable 5.2 at high, against
+$0.15 here).
 
 #### The brief is composed from the skill, not stored
 
@@ -281,7 +389,20 @@ Two deliberate compromises, both of which cost coverage:
    evidence table to a scratch evidence file and returns verdict lines plus
    findings — right for a context-lean orchestrator, wrong for automated
    grading. The original benchmark made the same trade. What it costs: the real
-   return split and table format are invisible here.
+   return split and table format are invisible here. The override replaces the
+   return's shape and not what the template says belongs in it: four passages of
+   the template's Output contract are carried into the JSON contract word for
+   word (`_CARRIED` in `brief.py`) — the weak-criteria definition, the
+   out-of-criteria defect definition, the over-documentation sentence, and the
+   sentence on a plan whose own text is wrong. Until 2026-11-28 none was, so the
+   suite's reviewer had never been told that a comment restating the code is a
+   defect. Each is extracted strictly, like the rest of the brief, and
+   `--ablate` with the same pattern removes it from the brief sent. An ablation
+   that cuts part of a passage is refused, since dropping the rest would
+   measure a larger deletion than the one asked for. The JSON contract adds one
+   sentence of its own: the two free-text fields list problems only, and
+   something checked and found sound goes in `strongestNonFinding`. Without it,
+   one clean reply in six wrote "the JSDoc complies" into the defects field.
 2. **The brief is tested in isolation, not through `run-plan`.** That is what
    makes it cost cents instead of 400K tokens. What it costs: orchestrator-side
    composition bugs escape entirely. Cover those with `scripts/burn-in.sh`.

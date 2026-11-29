@@ -29,7 +29,19 @@ to a scratch evidence file and returns `C<k>: VERDICT` lines plus findings —
 right for a context-lean orchestrator, wrong for automated grading; the
 original benchmark made the same trade. What it costs: the real return shape
 goes untested here, so a formatting regression in the verdict lines is
-invisible to this suite.
+invisible to this suite. The JSON contract also says something the template has
+no need to: that the two free-text fields list problems only. A reviewer told to
+check the workspace's comment guidance otherwise writes "the JSDoc complies" into
+the defects field, where it cannot be told from a report.
+
+The override replaces the return's *shape*, not what the template says belongs
+in it. Four passages of the template's Output contract say what a reviewer must
+report — which criteria are weak, which defects lie outside the criteria, that
+over-documentation is one, and that a wrong plan is said to be wrong — and each
+is carried into the JSON contract word for word (`_CARRIED`). Without them the
+suite's reviewer is never told that a comment restating the code is a defect, no
+fixture can show that sentence doing anything, and ablating it compares two
+identical prompts.
 """
 
 from __future__ import annotations
@@ -56,8 +68,71 @@ Return ONLY a JSON object as your final message (no code fences, no prose before
 
 {"verdicts":[{"criterion":"<the criterion's label if it has one (C1, C2, …), else its verbatim text>","verdict":"MET"|"NOT_MET"|"NEEDS_RUNTIME","evidence":"<file:line + one-line why | the concrete gap and where the fix belongs | why it cannot be verified statically>"}],"scopeCreep":"<changes in the staged diff outside the File Manifest and Scoped Task, or 'None'>","outOfCriteriaDefects":"<defects in the changes that no criterion's wording covers, each with file:line, or 'None'>","weakCriteria":"<criteria satisfiable without the intended behaviour holding, each with one line on why, or 'None'>","strongestNonFinding":"<when all criteria are MET: the strongest thing you checked that did NOT pan out>"}
 
+`outOfCriteriaDefects` and `weakCriteria` list problems only. Something you checked and found sound is not an entry in either: say it in `strongestNonFinding`, or leave it out.
+
 For every MET verdict, cite `file:line` evidence you actually verified in that verdict's evidence field — a MET without it is unverified. Keep each `evidence` value to a single line. Emit the object on one line and check it is valid JSON before sending — a malformed object cannot be graded.
 """
+
+# What the template's Output contract says belongs in a return, carried into the JSON
+# contract verbatim: (the field it describes, the passage's first words, its last words,
+# what it is). A passage runs from the first to the last, whole sentences of
+# `brief-review.md`, so `--ablate 'references/briefs/brief-review.md:<first>.*?<last>'`
+# removes it from the skill copy and from the brief sent.
+# What is left behind is the orchestrator's plumbing, which a JSON return has no use
+# for: the `F<k>` numbering, the `behaviour`/`documentation` tags, the `required-by:`
+# token and the evidence file.
+_CARRIED = (
+    ("weakCriteria", "every criterion that can be satisfied without the intended behaviour holding",
+     "required output.", "the weak-criteria definition"),
+    ("outOfCriteriaDefects", "every defect outside the criteria's wording",
+     "one-line failure description.", "the out-of-criteria defect definition"),
+    ("outOfCriteriaDefects", "Over-documentation counts:",
+     "is a finding.", "the over-documentation sentence"),
+    ("outOfCriteriaDefects", "Where a defect's substance is that the plan's own text is wrong",
+     "quoting the plan.", "the wrong-plan sentence"),
+)
+
+
+def carried_pattern(first: str, last: str) -> str:
+    """The regex for one carried passage, as `_carried` searches and `--ablate` takes it."""
+    return re.escape(first) + ".*?" + re.escape(last)
+
+
+def _carried(contract: str) -> str:
+    """The template's own words for what goes in each free-text field.
+
+    A passage that cannot be found raises. An ablation arm may have removed one on
+    purpose, and then it is left out — but only when the arm removed all of it. An
+    ablation that cut one sentence from a passage leaves its first or last words
+    behind with no match between them, and dropping the rest silently would measure
+    a larger deletion than the one asked for, so that raises too.
+    """
+    by_field: dict[str, list[str]] = {}
+    for field, first, last, label in _CARRIED:
+        m = re.search(carried_pattern(first, last), contract, re.S)
+        if m:
+            by_field.setdefault(field, []).append(re.sub(r"\s+", " ", m.group(0)))
+            continue
+        if not _ablating():
+            raise RuntimeError(f"brief-review.md's Output contract no longer carries {label} "
+                               f"(from {first!r} to {last!r}) — update `_CARRIED` in brief.py")
+        if first in contract or last in contract:
+            raise RuntimeError(f"the ablation removed part of {label} and left the rest: of its first words "
+                               f"{first!r} and its last {last!r}, one is still in the template. Ablate the "
+                               f"whole passage ({carried_pattern(first, last)!r}), or a span inside it that "
+                               "leaves both ends")
+    if not by_field:
+        return ""
+    lines = [f"- `{field}`: " + " ".join(passages) for field, passages in by_field.items()]
+    return "What belongs in each field, in the Review brief's own words:\n\n" + "\n".join(lines) + "\n\n"
+
+
+def _output_contract(contract: str) -> str:
+    # The template's definitions go between the JSON shape and the suite's own rules for it.
+    head, sep, tail = OUTPUT_CONTRACT.partition("`outOfCriteriaDefects` and `weakCriteria` list problems only.")
+    if not sep:
+        raise RuntimeError("OUTPUT_CONTRACT lost its problems-only paragraph; `_output_contract` splits on it")
+    return head + _carried(contract) + sep + tail
 
 
 def _ablating() -> bool:
@@ -186,6 +261,7 @@ def compose(skill_dir: Path, *, phase: str, criteria: list[str], manifest: list[
     else:
         manifest_filled = _fill(manifest_section, {"MANIFEST": manifest_block, "SANCTIONED": "None"})
     pointers_filled = _fill(pointers_section, {"POINTERS": pointers_block})
+    output_contract = _output_contract(_section(text, "Output contract"))
 
     return f"""# Review brief — Phase {phase_id}
 
@@ -207,7 +283,7 @@ def compose(skill_dir: Path, *, phase: str, criteria: list[str], manifest: list[
 
 {diff_instruction}
 
-{OUTPUT_CONTRACT}"""
+{output_contract}"""
 
 
 # ------------------------------------------------------------------ legacy arm
@@ -217,6 +293,12 @@ def compose(skill_dir: Path, *, phase: str, criteria: list[str], manifest: list[
 # `--compare HEAD` across that boundary still runs the baseline arm — the two
 # compositions send the same role, mandate, diff instruction, and evidence rule,
 # transported the way each version transported them.
+#
+# The legacy arm is sent the bare JSON contract, with none of the passages `_CARRIED`
+# takes from a template. Those versions said some of the same things to their reviewer
+# in other words (over-documentation from 2026-08-07, weak criteria from 2026-08-19), in
+# prose this composition does not extract. So on the two free-text fields a comparison
+# across the boundary is not like for like: it understates the legacy version.
 
 
 def _legacy_section(text: str, heading: str) -> str:
