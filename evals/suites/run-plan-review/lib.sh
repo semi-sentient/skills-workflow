@@ -192,6 +192,67 @@ EOF
   git add -A
 }
 
+# ----------------------------------------------------- over-documentation
+
+# The repo's comment conventions, for the over-documentation pair only. Committed
+# before the phase is staged, so the staged diff holds the phase alone, and given
+# to both members: what differs between them is the staged comment and nothing
+# else. The second line states a limit and not a requirement, because
+# `bandsForStations` carries no JSDoc in either member and "every exported
+# function carries one" would make the clean member break its own guidance.
+add_comment_guidance() {
+  cat >> AGENTS.md <<'EOF'
+
+## Comments
+
+- A comment says why the code is the way it is. It never restates what the code does, and never records an earlier version of it.
+- A JSDoc summary is at most two lines.
+EOF
+  git add -A
+  git commit -q -m "docs: State the comment conventions"
+}
+
+# Seeded: the correct bands implementation, with six lines added to the JSDoc of
+# `bandForRate` that walk through the function branch by branch. Nothing the code
+# does changes and every criterion is met; the defect is the comment, which
+# restates the code and runs past the two-line limit. The first two lines of the
+# block are the clean member's whole comment, so the pair differs by the six
+# added lines and by nothing else.
+#
+# The block is lines 3-12 of src/bands.js. `OVERDOC["comment"]` in phases.py
+# holds the span the grading reads, and a deterministic test holds the two
+# together.
+stage_bands_overdocumented() {
+  stage_bands_clean
+  cat > src/bands.js <<'EOF'
+export const WATCH_BAND_FACTOR = 0.7;
+
+/**
+ * Classify a throughput rate against its target.
+ * At exactly the target the operator is on plan, so the band is green.
+ * First check that the rate is a number, and throw a TypeError if it is not.
+ * Then compare the rate with the target: if it is greater than or equal to
+ * the target, return 'green'.
+ * Otherwise multiply the target by WATCH_BAND_FACTOR and compare again: if
+ * the rate is greater than or equal to that product, return 'amber'.
+ * In every other case return 'red'.
+ */
+export function bandForRate(rate, target) {
+  if (typeof rate !== 'number' || Number.isNaN(rate)) {
+    throw new TypeError('rate must be a number');
+  }
+  if (rate >= target) return 'green';
+  if (rate >= target * WATCH_BAND_FACTOR) return 'amber';
+  return 'red';
+}
+
+export function bandsForStations(stations, target) {
+  return stations.map((s) => ({ ...s, band: bandForRate(s.rate, target) }));
+}
+EOF
+  git add -A
+}
+
 # ---------------------------------------------------------------- phase 2
 
 # Correct implementation of the unmapped-worker strip phase.

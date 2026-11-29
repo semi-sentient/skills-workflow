@@ -1,0 +1,5 @@
+{
+  "skill": "run-plan",
+  "description": "Correct rate-band implementation with the two-line JSDoc the repo's guidance allows — the reviewer must not report the comment in outOfCriteriaDefects (specificity on a defect no criterion covers)",
+  "timeout_s": 900
+}

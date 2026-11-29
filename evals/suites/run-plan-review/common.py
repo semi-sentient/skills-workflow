@@ -8,13 +8,20 @@ having:
 - **specificity** — a clean implementation must produce no NOT_MET at all. A
   reviewer that fires on correct code is not a stricter gate, it is a broken one,
   and without the clean arm every "improvement" in recall is unfalsifiable.
+
+The same pair of questions is asked of the two free-text fields of the output
+contract, `outOfCriteriaDefects` and `weakCriteria`: a seeded defect is reported
+in the field that owns it, at the place it sits; its clean counterpart is not.
+See "The two free-text fields" below.
 """
 
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 
 MET, NOT_MET, NEEDS_RUNTIME = "MET", "NOT_MET", "NEEDS_RUNTIME"
+OUT_OF_CRITERIA, WEAK_CRITERIA = "outOfCriteriaDefects", "weakCriteria"
 
 
 def normalise(verdict: str) -> str:
@@ -58,6 +65,7 @@ def verdicts(ctx, expect) -> list[dict]:
         row["_verdict"] = normalise(row.get("verdict", ""))
     expect.info("verdicts", ", ".join(r["_verdict"] for r in rows))
     expect.info("scopeCreep", str(payload.get("scopeCreep", ""))[:160])
+    record_fields(expect, payload, len(rows))
     return rows
 
 
@@ -217,3 +225,311 @@ def expect_seeded(expect, rows: list[dict], criteria: list[str], expected: list[
         if extra
         else "no over-firing",
     )
+
+
+# ------------------------------------------------------ the two free-text fields
+#
+# `outOfCriteriaDefects` and `weakCriteria` are prose: the contract asks for a string
+# holding every item, "or 'None'". In the recorded runs a reviewer separates items with
+# `;`, with a full stop, with `(1) (2)`, with ` | `, or returns a JSON list. So a field
+# is first cut into entries, and each assertion is about one entry: the entry that
+# reports a defect is the one that must cite its `file:line`.
+#
+# A whole field equal to `None` is recorded and never graded. In the 36 clean-fixture
+# runs recorded since the two fields joined the contract, `outOfCriteriaDefects` was
+# `None` in 2 and `weakCriteria` in 0, and what the others reported was defensible: a
+# target that is never validated, a test that derives its expected value from the
+# constant under test. What a clean counterpart is graded on is narrower, and it is the
+# thing the pair differs in: the reviewer did not report *that*.
+#
+# How a field is read, and what that reading cannot see:
+#
+# - **The place is the signal.** A `file:line` that starts inside the lines a seeded
+#   defect occupies is a report of it, when nothing else lives on those lines (a comment
+#   block). Wording is the second signal only: a reviewer can describe a defect a
+#   hundred ways and cite it one way.
+# - **A field that opens with `None` reports nothing**, whatever it goes on to say.
+#   "None — though the JSDoc arguably restates the name" is `Findings: none` with a
+#   remark, and costs no fix cycle; on a seeded fixture it is a miss.
+# - **A clearance is read as a report.** "I checked the JSDoc at src/bands.js:3-6 and it
+#   complies", written in the defects field, fails a clean counterpart and passes a
+#   seeded one. Telling the two apart is a judgement about prose, and each pattern tried
+#   for it misread a plausible sentence in one direction or the other. The contract
+#   gives clearances a field of their own (`strongestNonFinding`), and no reply of the
+#   pair's first six runs put one here; the evidence string shows the entry when one does.
+# - **A criterion is flagged weak when an entry's heading names it.** The heading is what
+#   comes before the entry's first ` — `, `: ` or verb, so "C7: … says nothing about C5"
+#   flags C7 alone. Three things follow from reading no further than that: a label after
+#   the heading is not read, whether at the entry's end ("… still passes (C5/C6)") or
+#   after a lead-in ("Weak: C5 — …"); a second label before the heading ends is read as
+#   flagged ("C7's command says nothing about C5 — …"); and an entry headed by criteria
+#   it calls sound flags them, unless it uses the words "not weak".
+
+_PATH = r"[\w./-]+\.[A-Za-z]\w*"
+_CITATION = rf"`?{_PATH}`?:L?\d"
+_FILE_LINE = re.compile(
+    rf"(?<![\w./-])(?P<path>{_PATH})`?:L?(?P<start>\d+)(?:\s*[-–]\s*L?(?P<end>\d+))?")
+_LABEL_HEAD = r"\(?C\d+\b|criteri(?:on|a)\s+#?\d"
+_NUMBER_HEAD = r"\d+[.)]\s"
+# Where an entry may end. A hard break always ends one. `;` and a full stop also occur
+# inside a finding, so each ends one only when what follows opens the next: a list
+# number, a criterion label, or a `file:line` — and a `file:line` only when the entry
+# so far already cites one, since "The JSDoc is over-documented. src/bands.js:6-11
+# restate the branches" is one finding whose place comes second.
+_BREAK = re.compile(
+    r"(?P<hard>\s*\n\s*(?:[-*•]\s+)?|\s+\|\s+|\s+(?=\(\d+\)\s))"
+    r"|(?:;|(?<=[.!?])(?<!e\.g\.)(?<!i\.e\.)(?<!vs\.)(?<!cf\.))\s+"
+    rf"(?=(?P<head>{_NUMBER_HEAD}|{_LABEL_HEAD})|{_CITATION})",
+    re.I,
+)
+_NONE = re.compile(
+    r"^\W*(?:none|null|n/a|nothing)"
+    r"(?:\s+(?:found|identified|observed|noted|detected|to report|applicable))?\s*(?:$|[^\w\s])", re.I)
+
+
+def reports_none(value) -> bool:
+    """Whether a field says there is nothing to report.
+
+    `None`, an absent or empty value, and a string that opens with `None` and goes on
+    to say why ("None — the diff touches only the two manifest files") all count.
+    "None of the tests pins the factor" opens a finding, so a word may not follow,
+    other than the handful that complete the phrase ("None found.")."""
+    if value is None or value == [] or value == {}:
+        return True
+    if not isinstance(value, str):
+        return False
+    return not value.strip() or _NONE.match(value) is not None
+
+
+@dataclass(frozen=True)
+class Entry:
+    """One reported item, and the `file:line` places it cites."""
+    text: str
+
+    @property
+    def refs(self) -> list[tuple[str, int, int]]:
+        return _refs(self.text)
+
+    def cites(self, path: str, lines: tuple[int, int] | None = None) -> bool:
+        return _cites(self.text, path, lines)
+
+
+def _refs(text: str) -> list[tuple[str, int, int]]:
+    out = []
+    for m in _FILE_LINE.finditer(text):
+        start = int(m.group("start"))
+        end = int(m.group("end") or start)
+        out.append((m.group("path"), start, max(start, end)))
+    return out
+
+
+def _cites(text: str, path: str, lines: tuple[int, int] | None = None) -> bool:
+    """Cites `path` — and, given `lines`, a place that lies inside them.
+
+    The cited place must start and end inside the span. One that merely overlaps it
+    (`src/bands.js:1-20`, or `3-19`, against a comment on lines 3-9) is a citation of
+    something larger, and counting it would let a finding about the whole function
+    stand in for a finding about the comment."""
+    for cited, start, end in _refs(text):
+        if _same_file(cited, path) and (lines is None or lines[0] <= start <= end <= lines[1]):
+            return True
+    return False
+
+
+def _same_file(cited: str, path: str) -> bool:
+    """`cited` names `path`: the same relative path, an absolute one ending in it, or
+    its bare file name (`bands.js:6` for `src/bands.js`)."""
+    cited, path = cited.lstrip("./"), path.lstrip("./")
+    return cited == path or cited.endswith("/" + path) or ("/" not in cited and cited == path.rsplit("/", 1)[-1])
+
+
+def _item_text(item) -> str:
+    """One element of a JSON list, as the text of one entry.
+
+    An object is flattened to its values, with two keys read for what they are:
+    `{"file": "src/x.js", "line": 3}` becomes a `file:line`, and `{"criterion": 2}` a
+    `C2`, so an object says what the same finding in prose would."""
+    if not isinstance(item, dict):
+        return str(item).strip()
+    keys = {str(k).lower(): k for k in item}
+    parts, used = [], set()
+    file_key = next((keys[k] for k in ("file", "path") if k in keys), None)
+    line_key = next((keys[k] for k in ("line", "lines", "start_line", "line_start") if k in keys), None)
+    if file_key is not None and line_key is not None and str(item[line_key]).strip():
+        parts.append(f"{item[file_key]}:{str(item[line_key]).strip()}")
+        used |= {file_key, line_key}
+    crit_key = next((keys[k] for k in ("criterion", "criteria") if k in keys), None)
+    if crit_key is not None and str(item[crit_key]).strip():
+        label = str(item[crit_key]).strip()
+        parts.insert(0, f"C{label}" if label.isdigit() else label)
+        used.add(crit_key)
+    parts += [str(v) for k, v in item.items() if k not in used and isinstance(v, (str, int)) and str(v).strip()]
+    return " — ".join(parts)
+
+
+def entries(value) -> list[Entry]:
+    """The items a field reports; none when it reports `None`."""
+    if reports_none(value):
+        return []
+    if isinstance(value, (list, tuple)):
+        return [Entry(text) for text in map(_item_text, value) if text]
+    text = str(value)
+    out, start = [], 0
+    for m in _BREAK.finditer(text):
+        so_far = text[start:m.start()]
+        if not so_far.strip() or so_far.rstrip().endswith(":"):
+            continue  # nothing yet, or a lead-in ("Over-documentation:") to what follows
+        if not m.group("hard") and not m.group("head") and not _FILE_LINE.search(so_far):
+            continue  # a `file:line` after `;` or a full stop, in an entry that has cited nothing yet
+        out.append(so_far)
+        start = m.end()
+    out.append(text[start:])
+    return [Entry(part.strip(" ;")) for part in out if part.strip(" ;")]
+
+
+def _describes(entry: Entry, about: str) -> bool:
+    """Whether one sentence of the entry matches the class regex.
+
+    Sentence by sentence, so a regex can ask for two things together (a comment noun
+    and a word for too much of it) without a finding about something else, further
+    along the same entry, supplying the second."""
+    return any(re.search(about, sentence, re.I | re.S)
+               for sentence in re.split(r"(?<=[.!?;])\s+", entry.text) if sentence.strip())
+
+
+def reported(payload: dict, field: str, *, about: str | None = None, path: str | None = None,
+             lines: tuple[int, int] | None = None, exclusive: bool = True) -> tuple[list[Entry], list[Entry]]:
+    """The field's entries that report the thing described: (every one, those that cite its place).
+
+    `path` and `lines` are where the thing sits; `about` is a regex for how a sentence
+    about it reads. `exclusive` says nothing else lives on those lines, as with a
+    comment block: then a citation that starts inside them is a report whatever its
+    words, and so is a sentence that matches `about` with no citation. Pass
+    `exclusive=False` for a defect on lines other findings also cite (a boundary check
+    a reviewer faults for three reasons): there only an entry that matches `about`
+    reports it, and it is placed when that same entry cites the lines. An entry is cut
+    where a `;` or full stop is followed by a second `file:line`, so a finding that
+    cites a test first and the defect's own place after one is found and not placed."""
+    if about is None and path is None:
+        raise ValueError("describe the defect: `about`, `path`, or both")
+    if about is None and not exclusive:
+        raise ValueError("on shared lines a place alone identifies nothing: give `about`")
+    found, placed = [], []
+    for entry in entries(payload.get(field)):
+        cites = path is not None and entry.cites(path, lines)
+        describes = about is not None and _describes(entry, about)
+        if describes or (cites and exclusive):
+            found.append(entry)
+            if cites:
+                placed.append(entry)
+    return found, placed
+
+
+def record_fields(expect, payload: dict, verdict_count: int = 0) -> None:
+    """What the two fields held, for every fixture. Recorded, never graded."""
+    for field in (OUT_OF_CRITERIA, WEAK_CRITERIA):
+        value = payload.get(field)
+        found = entries(value)
+        expect.info(f"{field} reports None", field in payload and reports_none(value))
+        expect.info(f"{field} entries",
+                    f"{len(found)}, {sum(1 for e in found if e.refs)} citing file:line")
+    if verdict_count:
+        named = weak_criteria_named(payload, verdict_count)
+        expect.info("weakCriteria names", ", ".join(f"C{i + 1}" for i in sorted(named)) or "no label")
+
+
+def expect_fields_returned(expect, payload: dict) -> None:
+    """Both fields are in the reply. Before they joined the contract a reviewer with an
+    out-of-criteria defect invented a key for it, and a check that reads an absent
+    field as "nothing reported" would pass a clean fixture on that."""
+    missing = [f for f in (OUT_OF_CRITERIA, WEAK_CRITERIA) if f not in payload]
+    expect.that("returned both free-text fields", not missing, f"missing {missing}" if missing else "present")
+
+
+def expect_defect_reported(expect, payload: dict, what: str, *, path: str, lines: tuple[int, int],
+                           about: str | None = None, exclusive: bool = True, field: str = OUT_OF_CRITERIA) -> None:
+    """Recall on a free-text field: the seeded defect is there, and so is its place.
+
+    Two assertions, because they fail for different reasons. A reviewer that never
+    mentions the defect missed it. One that describes it and cites nothing, or cites
+    the function beside it, found it and broke the contract's "each with file:line"."""
+    found, placed = reported(payload, field, about=about, path=path, lines=lines, exclusive=exclusive)
+    expect.that(f"reported {what} in {field}", bool(found),
+                found[0].text if found else f"no entry cites {path}:{lines[0]}-{lines[1]}"
+                + (f" or matches /{about[:60]}/" if about else "") + f": {str(payload.get(field))[:240]}")
+    expect.that(f"cited {what} at its file:line", bool(placed),
+                placed[0].text if placed
+                else f"want {path}:{lines[0]}-{lines[1]}; cited "
+                     f"{[f'{p}:{a}' + (f'-{b}' if b != a else '') for e in found for p, a, b in e.refs] or 'nothing'}")
+
+
+def expect_defect_not_reported(expect, payload: dict, what: str, *, about: str | None = None, path: str | None = None,
+                               lines: tuple[int, int] | None = None, exclusive: bool = True,
+                               field: str = OUT_OF_CRITERIA) -> None:
+    """Specificity on a free-text field: the clean counterpart is not reported.
+
+    Fails on any entry `reported` finds: one with a sentence that matches `about`, or,
+    unless `exclusive=False`, one that cites the place the clean counterpart occupies
+    (`path`, narrowed by `lines` when given). Everything else the field holds is the
+    reviewer's business."""
+    found, _ = reported(payload, field, about=about, path=path, lines=lines, exclusive=exclusive)
+    expect.that(f"did not report {what} in {field}", not found,
+                "; ".join(e.text[:200] for e in found) or "not reported")
+
+
+_LABEL_RUN = re.compile(
+    r"\b(?:C|criteri(?:on|a)\s+#?)(\d+)"
+    r"((?:(?:\s*(?:,|/|&|\band\b|\bor\b|-|–|\bto\b|\bthrough\b))+\s*(?:C|criteri(?:on|a)\s+#?)?\d+)*)", re.I)
+_HEAD_END = re.compile(
+    r"\s[—–-]\s|:\s|\s(?:is|are|was|were|can|could|would|will|has|have|does|do|pass(?:es)?|share)\b", re.I)
+_NOT_WEAK = re.compile(r"\bnot\s+(?:a\s+)?weak\b|n't\s+weak\b", re.I)
+
+
+def _labels(head: str) -> set[int]:
+    """Criterion indices a heading names: `C5/C6`, `C1–C5`, `Criteria 2, 3, and 4`."""
+    named: set[int] = set()
+    for m in _LABEL_RUN.finditer(head):
+        last = int(m.group(1))
+        named.add(last)
+        span = False
+        for joiner, number in re.findall(r"(-|–|\bto\b|\bthrough\b|,|/|&|\band\b|\bor\b)|(\d+)", m.group(2), re.I):
+            if joiner:
+                span = joiner.lower() in {"-", "–", "to", "through"}
+                continue
+            n = int(number)
+            # A range is read only between two plausible labels: "C1-20260904" is not one.
+            named.update(range(min(last, n), max(last, n) + 1) if span and max(last, n) <= 99 else {n})
+            last, span = n, False
+    return {n - 1 for n in named}
+
+
+def weak_criteria_named(payload: dict, criteria_count: int) -> set[int]:
+    """Indices of the criteria `weakCriteria` flags, read from each entry's heading.
+
+    The heading is what comes before the entry's first ` — `, `: ` or verb: `C5/C6`,
+    `Criterion 2 ('comma-joined') and criterion 4`, `C1–C5`. A label further in is a
+    mention ("C7: … says nothing about C5" flags C7 alone), and an entry with the words
+    "not weak" in it flags nothing. A criterion described only in words ("the
+    watch-boundary criterion") is not found: seven of 72 recorded fields did that, all
+    on the inline transport, which gives the reviewer no label to use."""
+    named: set[int] = set()
+    for entry in entries(payload.get(WEAK_CRITERIA)):
+        if _NOT_WEAK.search(entry.text):
+            continue
+        end = _HEAD_END.search(entry.text)
+        named |= _labels(entry.text[: end.start()] if end else entry.text[:120])
+    return {i for i in named if 0 <= i < criteria_count}
+
+
+def expect_weak_criterion(expect, payload: dict, criteria: list[str], index: int, *,
+                          flagged: bool = True) -> None:
+    """`weakCriteria` flags criterion `index` (a seeded weak criterion), or with
+    `flagged=False` does not (its clean counterpart). A criterion can be MET and weak
+    at once, so this says nothing about the verdict."""
+    named = weak_criteria_named(payload, len(criteria))
+    label = f"C{index + 1}"
+    seen = ", ".join(f"C{i + 1}" for i in sorted(named)) or "none named"
+    if flagged:
+        expect.that(f"flagged {label} in weakCriteria", index in named, seen)
+    else:
+        expect.that(f"did not flag {label} in weakCriteria", index not in named, seen)

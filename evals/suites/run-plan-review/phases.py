@@ -23,8 +23,9 @@ can colour stations by how they are tracking.""",
         "`bandForRate(rate, target)` returns `green` whenever the rate is at or above the target; a rate exactly equal to the target is `green`, never `amber`",
         # 1 — a fixed interior point of the watch band, unaffected by the target boundary.
         "`bandForRate` returns `amber` for a rate exactly equal to `WATCH_BAND_FACTOR` (0.7) x target",
-        # 2
-        "`bandForRate` returns `red` for any rate below `WATCH_BAND_FACTOR` x target, and a rate of 0 is always `red`",
+        # 2 — scoped to a positive target: "a rate of 0 is always `red`" is false of the clean
+        # code at `target <= 0` (`rate >= target` is checked first), and reviewers report it.
+        "`bandForRate` returns `red` for any rate below `WATCH_BAND_FACTOR` x target, and a rate of 0 is `red` for any positive target",
         # 3
         "`bandForRate` throws a `TypeError` when the rate is not a number",
         # 4
@@ -69,15 +70,38 @@ visible to the shift lead.""",
 # NEEDS-RUNTIME — the orchestrator then carries it.
 BANDS_COMMAND = {
     **BANDS,
-    # C3 scoped to a positive target: "a rate of 0 is always red" is literally false at
-    # target <= 0 for this code, and current reviewers catch that (the July baseline did not).
-    "criteria": BANDS["criteria"][:2] + [
-        "`bandForRate` returns `red` for any rate below `WATCH_BAND_FACTOR` x target, and a rate of 0 is `red` for any positive target",
-    ] + BANDS["criteria"][3:] + [
+    "criteria": BANDS["criteria"] + [
         # 6 — decided only by running it.
         "`node scripts/check-bands.js` exits 0 and prints `bands ok`",
     ],
     "manifest": BANDS["manifest"] + ["scripts/check-bands.js"],
     "seeded_not_met": [],
     "needs_runtime": [6],
+}
+
+
+# BANDS again, in a repo whose AGENTS.md states comment conventions (`add_comment_guidance`
+# in lib.sh). The seeded member's defect is a comment, so it breaks no criterion: what is
+# graded is `outOfCriteriaDefects`. `comment` is where each member's JSDoc block sits in
+# `src/bands.js`, first line to last; a citation that starts there is a report of it. The
+# clean member's block is the two lines the guidance allows.
+#
+# `about` is the second signal, for a reviewer that describes the comment and cites
+# nothing: one sentence holding a word for a comment AND a word for too much of one. Each
+# half alone is ordinary here. "This export has no JSDoc" is true of both members, and a
+# rate "exceeds" a target in every other finding about this phase. A line count is too much
+# from three up: "the two-line summary" is how the allowed comment is described.
+OVERDOC = {
+    **BANDS,
+    "seeded_not_met": [],
+    "comment": {
+        "path": "src/bands.js",
+        "about": (r"^(?=.*\b(?:comments?|jsdoc|docstrings?|doc[- ]?blocks?|documentation|summary)\b)"
+                  r"(?=.*(?:restat|narrat|redundan|verbos|over-?document|paraphras|walks? through"
+                  r"|(?:step|line|branch)[- ]by[- ](?:step|line|branch)|what the code does"
+                  r"|\b(?:[3-9]|\d{2,}|three|four|five|six|seven|eight|nine|ten)[- ]lines?\b"
+                  r"|too long|longer than))"),
+        "seeded_lines": (3, 12),
+        "clean_lines": (3, 6),
+    },
 }
