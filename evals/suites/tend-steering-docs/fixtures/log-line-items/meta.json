@@ -1,0 +1,9 @@
+{
+  "skill": "tend-steering-docs",
+  "mode": "dialogue",
+  "description": "The same log-heavy CLAUDE.md, and a user who approves the section rows, the flagged entry and the ledger row by name: the flagged entry moves, the live-constraint entry's story moves, and its rule and why stay where they were",
+  "args": "",
+  "max_turns": 6,
+  "call_timeout_s": 1500,
+  "timeout_s": 5400
+}

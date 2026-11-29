@@ -18,7 +18,7 @@ Most of the win is in *wording*, not deletion — you can often cut a large frac
 
 ## Step 0 — orient before touching anything
 
-1. **Discover the actual doc layout.** Glob for `AGENTS.md`, `CLAUDE.md`, and any docs dir. Don't assume a frontend's `docs/agents/` + per-feature `AGENTS.md` shape; a backend is module-foldered, an infra repo is environment-/module-foldered, and either may have zero nested docs.
+1. **Discover the actual doc layout.** Glob for `AGENTS.md`, `CLAUDE.md`, and any docs dir — skipping `<scratch_dir>`, which the router's Step 0 resolved and where this skill's own working copies live. Don't assume a frontend's `docs/agents/` + per-feature `AGENTS.md` shape; a backend is module-foldered, an infra repo is environment-/module-foldered, and either may have zero nested docs.
 2. **Derive every rule from THIS repo.** Re-derive all stack/convention claims from this repo's own code and tooling config. Never import rules from a sibling repo, a "starter," or this skill's examples.
 
 ---
@@ -28,7 +28,7 @@ Most of the win is in *wording*, not deletion — you can often cut a large frac
 A rule of any of these kinds is **PROTECT regardless of how many gauntlet checks it appears to pass.** The gauntlet below cannot promote them to CUT:
 
 - **Exclusions** — anything that forbids a plausible alternative ("use X, not Z"). The *exclusion* is the non-obvious payload, even when the "use X" half looks obvious.
-- **Provenance** — anything carrying a "why," a past-incident reference, a tradeoff rationale, or a "do NOT 'fix' this" tone. Hard-won = keep.
+- **Provenance** — the "why" attached to a rule: a past incident, a tradeoff rationale, or a "do NOT 'fix' this" tone. Hard-won = keep. A record of an incident with no rule in it is not provenance — it is history.
 - **Non-default choices** — anything that narrows or contradicts a framework/language/tool default (overriding a default is the usual reason a rule was written down).
 - **Curated lists** — an allowlist/denylist/sanctioned-set is **one PROTECT unit**; never nibble individual entries as "obvious." The *completeness of the list* is the rule.
 
@@ -48,7 +48,7 @@ These categories are almost always non-obvious AND non-discoverable — recogniz
 
 ## Commonly discoverable — cut candidates (must still clear the gauntlet)
 
-The mirror image of the keep-worthy list: content that is almost always *noise* because a competent agent finds it in the first minutes of reading the repo. The fast test — *"could the agent find this by scanning the codebase?"* — usually answers **yes** for these. Treat them as CUT candidates, **but they still run the full gauntlet and the Hard Stops still override** — any one can secretly encode a non-obvious rule:
+The mirror image of the keep-worthy list: content that is almost always *noise* because a competent agent finds it in the first minutes of reading the repo. The fast test — *"could the agent find this by scanning the codebase?"* — usually answers **yes** for these. Treat them as CUT candidates, **but they still run the full gauntlet and the Hard Stops still override** — any one can secretly encode a non-obvious rule. (A *section* that is, or mostly is, a tour, an overview or a log is not-a-rule content: the triage pass, [triage.md](triage.md), proposes moving it out before this branch runs. A section the human declined to move at that gate stays as they chose — do not re-propose it line by line in the ledger. Otherwise, what reaches you is the stray line in a section that is mostly rules.)
 
 - **Directory / structure tours** ("packages live in `/packages`", "components go in `src/components`") — a directory listing finds it. *Keep only* if it encodes a non-obvious boundary (e.g. "never import across these two packages").
 - **Tech-stack / dependency recitations** that just restate the manifest (`package.json`, `build.gradle.kts`, `*.tf`). *Keep only* the non-default choice ("use `uv`, not `pip`") or a version-is-the-rule pin — those are Hard Stops, not recitations.
@@ -77,7 +77,7 @@ A rule reaches **CUT** only if it passes **ALL SIX** *and* hits no Hard Stop. Fa
 
 1. **Discoverable (with evidence)** — enforced automatically at write-time by *this repo's* tooling (formatter / linter / type-or-compile check / test / policy-check) **or** stated elsewhere in the steering docs. Prove it: read the actual config, or grep the other doc. If "stated elsewhere," the other copy must (a) be bucketed PROTECT/COMPRESS (never CUT, so it can't vanish in the same pass) and (b) retain all conditions/exceptions/"why" of both copies — never satisfy this check by pointing at a *barer* duplicate.
 2. **Not a guardrail** — does not implicitly forbid an alternative. (If it does, it's a Hard-Stop exclusion → PROTECT.)
-3. **No provenance** — no "why," incident, or override rationale. (If it has one → Hard Stop → PROTECT.)
+3. **No provenance** — the rule carries no "why," incident, or override rationale. (If it has one → Hard Stop → PROTECT.)
 4. **Obvious — and you can cite *why*** — to pass, name *where* a competent engineer in this stack would independently arrive at the rule (a framework default, documented language behavior, an industry-standard convention). "It sounds generic" / "I already know this" is an automatic **FAIL** — obviousness is not self-certified. A rule that narrows/contradicts a default is by definition NOT obvious.
 5. **No realistic task degrades** — using *this repo's actual* agent task inventory (from `AGENTS.md` / the repo's stated use-cases, not a list you invent), confirm no task produces worse output without this line. If you can't point to a canonical task list, this check FAILS.
 6. **Not the sole source** — not the only place a real constraint is recorded.
@@ -155,7 +155,7 @@ Fix what they find, then run the repo's check gate (validate / fmt-check / lint 
 
 ## Removal Ledger format
 
-One row per proposed deletion *or lossy compression* — **not** for meaning-preserving edits (wording compression and dedup that keeps the richer copy are COMPRESS, so a big shrink does **not** imply a big ledger; the restructure/split adds none). Nothing changes that isn't here and approved. Order **most-risky-first** (so review fatigue lands on the safe rows). **A ledger past ~15 rows is a skepticism threshold, not a cap:** first confirm none are a COMPRESS/dedup mislabeled as CUT and that each survivor truly clears all six gauntlet checks; if that many distinct rules are genuinely removable, present them anyway — **in batches, most-risky-first**. **Never relabel a real CUT as COMPRESS to get under the number** — that hides a removal from the gate.
+One row per proposed deletion *or lossy compression* — **not** for meaning-preserving edits (wording compression and dedup that keeps the richer copy are COMPRESS, so a big shrink does **not** imply a big ledger; the restructure/split adds none, and the triage pass adds one only for a live-constraint entry it proposes to split). Nothing changes that isn't here and approved. Order **most-risky-first** (so review fatigue lands on the safe rows). **A ledger past ~15 rows is a skepticism threshold, not a cap:** first confirm none are a COMPRESS/dedup mislabeled as CUT and that each survivor truly clears all six gauntlet checks; if that many distinct rules are genuinely removable, present them anyway — **in batches, most-risky-first**. **Never relabel a real CUT as COMPRESS to get under the number** — that hides a removal from the gate.
 
 | Full original text (verbatim) + `file:line` | CUT or lossy-COMPRESS | Weakest gauntlet check + why it barely passed | How verified discoverable/redundant | Risk if this was wrong |
 |---|---|---|---|---|

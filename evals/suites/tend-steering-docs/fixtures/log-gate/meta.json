@@ -1,0 +1,6 @@
+{
+  "skill": "tend-steering-docs",
+  "description": "A CLAUDE.md that is mostly dated build log: the first reply is the triage gate report (a mapping table per section, the flagged entry, a ledger row for the live-constraint entry's story, the kept entries) and nothing has been edited",
+  "args": "",
+  "timeout_s": 1500
+}

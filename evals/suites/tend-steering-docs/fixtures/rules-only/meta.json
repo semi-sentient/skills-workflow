@@ -1,0 +1,6 @@
+{
+  "skill": "tend-steering-docs",
+  "description": "A lean CLAUDE.md of rules: one carries a dated incident as its why, and one section reads as a write-up of the tide feed and is its wire contract. Nothing is proposed for a log, whether the run skips triage or enters it and finds nothing to propose",
+  "args": "",
+  "timeout_s": 1500
+}

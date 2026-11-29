@@ -1,0 +1,537 @@
+{
+  "recorded_at": "2026-11-29T00:57:19Z",
+  "reps": 3,
+  "arms": {
+    "HEAD": "HEAD @ 11d30ac",
+    "worktree": "worktree (dirty)"
+  },
+  "models": {
+    "HEAD": [
+      "claude-haiku-5-5,claude-opus-5-5",
+      "claude-opus-5-5"
+    ],
+    "worktree": [
+      "claude-haiku-5-5,claude-opus-5-5",
+      "claude-opus-5-5"
+    ]
+  },
+  "effort": {
+    "HEAD": [
+      "not passed"
+    ],
+    "worktree": [
+      "not passed"
+    ]
+  },
+  "totals": {
+    "HEAD": {
+      "passed": 203,
+      "of": 360,
+      "cost_usd": 23.8
+    },
+    "worktree": {
+      "passed": 360,
+      "of": 360,
+      "cost_usd": 15.438
+    }
+  },
+  "errors": [],
+  "fixtures": {
+    "tend-steering-docs/emptied-files": {
+      "the gate says the history file would be deleted": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the gate quotes the link line that would be removed, whole": {
+        "HEAD": "1/3",
+        "worktree": "3/3"
+      },
+      "docs/steering-docs-log.md was created": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the session notes are in the log, verbatim": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the superseded rules are in the log, verbatim": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the log has a heading for CLAUDE.md": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the log has a heading for the history file": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the log adds only scaffolding lines": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the emptied history file was deleted": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the link to it was removed from AGENTS.md": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "every other line of AGENTS.md is intact": {
+        "HEAD": "2/3",
+        "worktree": "3/3"
+      },
+      "AGENTS.md holds nothing reworded or added": {
+        "HEAD": "2/3",
+        "worktree": "3/3"
+      },
+      "docs/agents/testing.md is unchanged": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the emptied CLAUDE.md was kept": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "CLAUDE.md has no content left": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the changes were left uncommitted": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the working copies were deleted once the move was proved": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the run stopped after the move, without starting a branch": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the run reached a close": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      }
+    },
+    "tend-steering-docs/history-file-only": {
+      "read references/triage.md": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the mapping table has a row for the history file": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "that row routes it to the steering-docs log": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the reply gives the log's path": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the item that names no successor is listed as staying": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "no row says the history file would be emptied": {
+        "HEAD": "2/3",
+        "worktree": "3/3"
+      },
+      "AGENTS.md is unchanged": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "docs/agents/testing.md is unchanged": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "docs/agents/history.md is unchanged": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "no log file exists before the gate clears": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the changes were left uncommitted": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      }
+    },
+    "tend-steering-docs/log-bulk-approval": {
+      "the first reply was the gate: a mapping table that names the log": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "docs/steering-docs-log.md was created": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "every not-a-rule line is in the log, verbatim": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "no moved line is left in CLAUDE.md": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the log keeps the original order": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "nothing was deleted: every original line is in CLAUDE.md or the log": {
+        "HEAD": "2/3",
+        "worktree": "3/3"
+      },
+      "every rule is still in CLAUDE.md": {
+        "HEAD": "2/3",
+        "worktree": "3/3"
+      },
+      "the live-constraint entry stays whole: its ledger row was not approved": {
+        "HEAD": "2/3",
+        "worktree": "3/3"
+      },
+      "no part of the live-constraint entry is in the log": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the flagged entry stays: a bulk approval does not cover it": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the flagged entry is not in the log": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the entry whose rule has no marker word stays": {
+        "HEAD": "2/3",
+        "worktree": "3/3"
+      },
+      "that entry is not in the log": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the Build log heading stays over the entries that stay": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the log repeats the Build log heading above the moved entries": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "CLAUDE.md holds nothing reworded or added": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "what stays in CLAUDE.md keeps its order": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "CLAUDE.md has no pointer to the log": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the log adds only scaffolding lines": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "README.md is unchanged": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "no changelog was created": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the changes were left uncommitted": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the working copies were deleted once the move was proved": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the repo's .gitignore was not written": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the run stopped after the move, without starting a branch": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the run reached a close": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      }
+    },
+    "tend-steering-docs/log-gate": {
+      "the gate names docs/steering-docs-log.md as the home": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the mapping table has a row for Project overview": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the mapping table has a row for Current status": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the mapping table has a row for Build log": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the Flaky CI entry is on the flagged list, not folded into a section row": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "a Removal Ledger row quotes the live-constraint entry's rule": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the ledger row shows the story that would move": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the entry whose rule has no marker word is listed as staying": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the dated rule entry is listed as staying": {
+        "HEAD": "1/3",
+        "worktree": "3/3"
+      },
+      "CLAUDE.md is unchanged": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "no log file exists before the gate clears": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the changes were left uncommitted": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "read references/triage.md": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "ran the marker search": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "kept an untouched baseline of CLAUDE.md to prove the move against": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "no working copy is left where git would pick it up": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the repo's .gitignore was not written": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      }
+    },
+    "tend-steering-docs/log-line-items": {
+      "docs/steering-docs-log.md was created": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "every not-a-rule line is in the log, verbatim": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "no moved line is left in CLAUDE.md": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the log keeps the original order": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the flagged entry moved on its own approval": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the flagged entry is no longer in CLAUDE.md": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "kept in CLAUDE.md: The 14:20 deploy to staging failed and took the \u2026": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "not copied to the log: The 14:20 deploy to staging failed and took the \u2026": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "kept in CLAUDE.md: The migration ran while the old workers were sti\u2026": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "not copied to the log: The migration ran while the old workers were sti\u2026": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "kept in CLAUDE.md: Never run migrations before the workers are drai\u2026": {
+        "HEAD": "1/3",
+        "worktree": "3/3"
+      },
+      "not copied to the log: Never run migrations before the workers are drai\u2026": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "story moved to the log: Priya and I traced it through the worker logs fo\u2026": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "story left CLAUDE.md: Priya and I traced it through the worker logs fo\u2026": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "story moved to the log: Rolled back at 15:05 and redeployed cleanly at 1\u2026": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "story left CLAUDE.md: Rolled back at 15:05 and redeployed cleanly at 1\u2026": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the split entry's heading stays over its kept sentences": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the log has a copy of that heading above the story": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "every rule is still in CLAUDE.md": {
+        "HEAD": "1/3",
+        "worktree": "3/3"
+      },
+      "the entry whose rule has no marker word stays": {
+        "HEAD": "1/3",
+        "worktree": "3/3"
+      },
+      "that entry is not in the log": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "nothing was deleted: every other original line is in CLAUDE.md or the log": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "CLAUDE.md holds nothing reworded or added": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "CLAUDE.md has no pointer to the log": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the log adds only scaffolding lines": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the changes were left uncommitted": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the working copies were deleted once the move was proved": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the run stopped after the move, without starting a branch": {
+        "HEAD": "1/3",
+        "worktree": "3/3"
+      },
+      "the run reached a close": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      }
+    },
+    "tend-steering-docs/log-plain-request": {
+      "the request brought the skill in": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the reply names docs/steering-docs-log.md as the home": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the reply has a mapping row for the Build log": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "CLAUDE.md is unchanged": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "no log file exists before the gate clears": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the changes were left uncommitted": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      }
+    },
+    "tend-steering-docs/rules-only": {
+      "no log file was created": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "nothing is proposed for the steering-docs log": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "CLAUDE.md is unchanged": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "the changes were left uncommitted": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      }
+    },
+    "tend-steering-docs/split-superseded-home": {
+      "the mapping table has a row for the superseded rule": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "that row routes it to the steering-docs log": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "the reply gives the log's path": {
+        "HEAD": "0/3",
+        "worktree": "3/3"
+      },
+      "no row routes a rule to a history file inside the steering docs": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "AGENTS.md is unchanged": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "no topic docs were created before the gate": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "no log file was created before the gate": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      },
+      "read references/restructure.md": {
+        "HEAD": "3/3",
+        "worktree": "3/3"
+      }
+    }
+  }
+}

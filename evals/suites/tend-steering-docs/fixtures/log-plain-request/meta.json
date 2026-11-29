@@ -1,0 +1,6 @@
+{
+  "skill": "tend-steering-docs",
+  "description": "The log-heavy CLAUDE.md and a plain request to move the build log out of it, with no slash command: the skill is picked up from its description, and the reply is the triage gate with nothing edited",
+  "args": "",
+  "timeout_s": 1500
+}

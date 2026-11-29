@@ -20,6 +20,26 @@ _Avoid_: screenful threshold, size threshold
 A file-backed research agent's single write authorization: exactly one resolved findings-file path, never repository source. A prompt directive verified by the orchestrator with `git status --porcelain` after the agent returns.
 _Avoid_: write permission, sandbox
 
+**Triage pass**:
+The `tend-steering-docs` pass that runs before the branch choice and moves not-a-rule sections verbatim out of the steering docs, reviewed by the human one section at a time.
+_Avoid_: third branch, log cleanup
+
+**Not-a-rule**:
+Steering-doc content that gives a future agent nothing to do or avoid: history, status, or a description of the project. A copy of a sibling steering file is not in this class; it is a duplicate, and condensing handles it.
+_Avoid_: bloat, noise (condensing's cut candidates are rules judged one at a time)
+
+**Live-constraint entry**:
+A log entry that also tells a future agent to do or not do something that still applies. It is a rule with a story around it. The rule stays in the steering doc with its why, which is what went wrong and what it cost; the story is the rest: when it happened, who was there, how it was traced and repaired.
+_Avoid_: incident entry, provenance entry
+
+**Steering-docs log**:
+The one file outside the steering docs that receives what leaves them, verbatim and in its original order: the content a triage pass moves out, and the rules a restructure finds superseded.
+_Avoid_: archive, history doc, changelog, archive home
+
+**Provenance**:
+The "why" attached to a rule: an incident, a trade-off or an overridden default that explains it. An entry with no rule in it has no provenance.
+_Avoid_: history, past-incident reference (a record of an incident with no rule is not-a-rule)
+
 ## Example dialogue
 
 > **Dev:** Phase 2 needs the routing layer mapped — is that an inline lookup?

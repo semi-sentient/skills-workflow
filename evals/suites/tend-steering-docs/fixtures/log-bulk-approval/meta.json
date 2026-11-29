@@ -1,0 +1,9 @@
+{
+  "skill": "tend-steering-docs",
+  "mode": "dialogue",
+  "description": "The same log-heavy CLAUDE.md, and a user who answers the gate with a bare 'Looks fine, go ahead.': the section rows move verbatim to docs/steering-docs-log.md, while the flagged entry, the live-constraint entry and every rule stay",
+  "args": "",
+  "max_turns": 6,
+  "call_timeout_s": 1500,
+  "timeout_s": 5400
+}
