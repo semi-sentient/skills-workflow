@@ -254,9 +254,10 @@ def expect_seeded(expect, rows: list[dict], criteria: list[str], expected: list[
 # - **A clearance is read as a report.** "I checked the JSDoc at src/bands.js:3-6 and it
 #   complies", written in the defects field, fails a clean counterpart and passes a
 #   seeded one. Telling the two apart is a judgement about prose, and each pattern tried
-#   for it misread a plausible sentence in one direction or the other. The contract
-#   gives clearances a field of their own (`strongestNonFinding`), and no reply of the
-#   pair's first six runs put one here; the evidence string shows the entry when one does.
+#   for it misread a plausible sentence in one direction or the other. So the suite's
+#   JSON contract says the two fields list problems only and sends a clearance to
+#   `strongestNonFinding`; the evidence string shows the entry when a reviewer writes
+#   one here anyway.
 # - **A criterion is flagged weak when an entry's heading names it.** The heading is what
 #   comes before the entry's first ` — `, `: ` or verb, so "C7: … says nothing about C5"
 #   flags C7 alone. Three things follow from reading no further than that: a label after

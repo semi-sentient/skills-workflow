@@ -19,7 +19,10 @@ Four things are held here.
    plausible reply. Each states the reading the suite takes and holds the helper to it.
    One marked `blind spot` is a reply the helpers misread and are known to: the case
    holds the misreading still, so a change to it is a decision and not an accident.
-3. **The pair.** Each member's `setup.sh` is run, and the two repos must differ by the
+3. **The shared bands fixture and the pair.** The bands criteria keep the scoping that
+   makes them true of the clean code, and its ordering test is one that no sort on a
+   field can pass.
+   Each member's `setup.sh` is run, and the two repos must differ by the
    added comment lines and by nothing else: same guidance, same tests, same code. The
    line spans `phases.OVERDOC` grades against must be where each block really sits.
    Then each member's `check.py` is run on a correct reply and on wrong ones.
@@ -474,7 +477,7 @@ def test_recorded_for_every_fixture() -> None:
 
 # ------------------------------------------------------- the over-documentation pair
 
-SEEDED, CLEAN, PLAIN = "overdoc-seeded-spec", "overdoc-clean-spec", "bands-clean-spec"
+SEEDED, CLEAN, PLAIN, BOUNDARY = "overdoc-seeded-spec", "overdoc-clean-spec", "bands-clean-spec", "bands-seeded-spec"
 
 
 def build(fixture: str, work: Path) -> Path:
@@ -504,12 +507,46 @@ def comment_block(source: str) -> tuple[int, int]:
     return starts[0], ends[0]
 
 
+def test_bands_fixture(repos: dict[str, Path]) -> None:
+    """The bands code every bands fixture shares, held to what its criteria say of it."""
+    print("the shared bands fixture")
+    criteria = phases.BANDS["criteria"]
+    ok("no criterion has the unscoped wording back", not [c for c in criteria + phases.BANDS_COMMAND["criteria"]
+       if "always" in c or "exactly equal to `WATCH_BAND_FACTOR`" in c or "`WATCH_BAND_FACTOR` x target" in c])
+    ok("C2 and C3 both put the boundary at the product as computed",
+       all("`target * WATCH_BAND_FACTOR`" in c and "as JavaScript computes that product" in c for c in criteria[1:3]), criteria[1:3])
+    ok("C2 holds only where that product is below the target, and C3 only for a positive target",
+       "whenever that product is below the target" in criteria[1] and criteria[2].startswith("For any positive target, "), criteria[1:3])
+    ok("the command fixture and the over-documentation pair are sent the same six criteria",
+       phases.BANDS_COMMAND["criteria"][:6] == criteria == phases.OVERDOC["criteria"])
+    clean_test = (repos[PLAIN] / "test/bands.test.js").read_text()
+    seeded_test = (repos[BOUNDARY] / "test/bands.test.js").read_text()
+    ordering = clean_test[clean_test.index("test('bandsForStations"):]
+    given = ordering.split("assert.deepEqual")[0]
+    rates = [float(r) for r in re.findall(r"rate: ([\d.]+) \}", given)]
+    ids = re.findall(r"id: '(\w+)'", given)
+    names = re.findall(r"band: '(\w+)'", ordering)
+    severity = [("red", "amber", "green").index(b) for b in names]
+    keys = {"id": ids, "rate": rates, "band name": names, "band severity": severity}
+    in_order = [f"{key} {way}" for key, values in keys.items()
+                for way, ordered in (("ascending", sorted(values)), ("descending", sorted(values, reverse=True)))
+                if values == ordered]
+    ok("no sort on id, rate, band name or band severity yields the ordering test's input",
+       len(rates) == len(ids) == len(names) == 3 and len(set(names)) == 3 and not in_order, in_order or keys)
+    ok("the ordering test compares whole stations, ids included",
+       "assert.deepEqual(out, [" in ordering and ordering.count("id: '") == 6, ordering)
+    differing = [(a, b) for a, b in zip(clean_test.splitlines(), seeded_test.splitlines()) if a != b]
+    ok("the boundary-seeded tests differ from the clean ones in the at-target test alone",
+       len(clean_test.splitlines()) == len(seeded_test.splitlines()) and len(differing) == 2
+       and all("exactly at target" in a or "bandForRate(2.5, 2.5)" in a for a, _ in differing), differing)
+
+
 def test_pair_construction(repos: dict[str, Path]) -> None:
     print("the over-documentation pair: what it is built from")
     seeded_repo, clean_repo, plain = repos[SEEDED], repos[CLEAN], repos[PLAIN]
     manifest = phases.OVERDOC["manifest"]
 
-    staged = {name: git(repo, "diff", "--cached", "--name-only").split() for name, repo in repos.items()}
+    staged = {name: git(repos[name], "diff", "--cached", "--name-only").split() for name in (SEEDED, CLEAN)}
     ok("each member stages the phase's two files and nothing else", staged[SEEDED] == staged[CLEAN] == manifest, staged)
     ok("neither member leaves anything unstaged or untracked",
        git(seeded_repo, "status", "--porcelain").split() == git(clean_repo, "status", "--porcelain").split()
@@ -701,6 +738,11 @@ def test_brief(work: Path) -> None:
     ok("the JSON shape and the evidence rule are still there",
        '{"verdicts":[' in contract and contract.rstrip().endswith("a malformed object cannot be graded."))
     ok("the inline transport carries the same contract", compose(SKILL, repo, "inline").endswith(contract))
+    problems_only = "`outOfCriteriaDefects` and `weakCriteria` list problems only."
+    ok("the contract sends a clearance to strongestNonFinding, after the template's definitions",
+       problems_only in contract and "say it in `strongestNonFinding`" in contract
+       and contract.index(PASSAGES["the wrong-plan sentence"]) < contract.index(problems_only)
+       < contract.index("For every MET verdict"))
 
     for label, pattern in patterns.items():
         cut, n = skill_without(pattern, work, "without-" + label.replace(" ", "-"))
@@ -738,7 +780,8 @@ def main() -> int:
         test()
     with tempfile.TemporaryDirectory(prefix="run-plan-review-checks.") as tmp:
         work = Path(tmp)
-        repos = {name: build(name, work) for name in (SEEDED, CLEAN, PLAIN)}
+        repos = {name: build(name, work) for name in (SEEDED, CLEAN, PLAIN, BOUNDARY)}
+        test_bands_fixture(repos)
         test_pair_construction(repos)
         test_pair_checks(repos)
         test_brief(work)

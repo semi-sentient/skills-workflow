@@ -29,7 +29,10 @@ to a scratch evidence file and returns `C<k>: VERDICT` lines plus findings —
 right for a context-lean orchestrator, wrong for automated grading; the
 original benchmark made the same trade. What it costs: the real return shape
 goes untested here, so a formatting regression in the verdict lines is
-invisible to this suite.
+invisible to this suite. The JSON contract also says something the template has
+no need to: that the two free-text fields list problems only. A reviewer told to
+check the workspace's comment guidance otherwise writes "the JSDoc complies" into
+the defects field, where it cannot be told from a report.
 
 The override replaces the return's *shape*, not what the template says belongs
 in it. Four passages of the template's Output contract say what a reviewer must
@@ -64,6 +67,8 @@ OUTPUT_CONTRACT = """## Output contract
 Return ONLY a JSON object as your final message (no code fences, no prose before or after):
 
 {"verdicts":[{"criterion":"<the criterion's label if it has one (C1, C2, …), else its verbatim text>","verdict":"MET"|"NOT_MET"|"NEEDS_RUNTIME","evidence":"<file:line + one-line why | the concrete gap and where the fix belongs | why it cannot be verified statically>"}],"scopeCreep":"<changes in the staged diff outside the File Manifest and Scoped Task, or 'None'>","outOfCriteriaDefects":"<defects in the changes that no criterion's wording covers, each with file:line, or 'None'>","weakCriteria":"<criteria satisfiable without the intended behaviour holding, each with one line on why, or 'None'>","strongestNonFinding":"<when all criteria are MET: the strongest thing you checked that did NOT pan out>"}
+
+`outOfCriteriaDefects` and `weakCriteria` list problems only. Something you checked and found sound is not an entry in either: say it in `strongestNonFinding`, or leave it out.
 
 For every MET verdict, cite `file:line` evidence you actually verified in that verdict's evidence field — a MET without it is unverified. Keep each `evidence` value to a single line. Emit the object on one line and check it is valid JSON before sending — a malformed object cannot be graded.
 """
@@ -123,9 +128,10 @@ def _carried(contract: str) -> str:
 
 
 def _output_contract(contract: str) -> str:
-    head, sep, tail = OUTPUT_CONTRACT.partition("For every MET verdict")
+    # The template's definitions go between the JSON shape and the suite's own rules for it.
+    head, sep, tail = OUTPUT_CONTRACT.partition("`outOfCriteriaDefects` and `weakCriteria` list problems only.")
     if not sep:
-        raise RuntimeError("OUTPUT_CONTRACT lost its closing paragraph; `_output_contract` splits on it")
+        raise RuntimeError("OUTPUT_CONTRACT lost its problems-only paragraph; `_output_contract` splits on it")
     return head + _carried(contract) + sep + tail
 
 

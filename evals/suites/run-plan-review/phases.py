@@ -22,10 +22,16 @@ can colour stations by how they are tracking.""",
         # 0 — broken by the seeded strict `>`.
         "`bandForRate(rate, target)` returns `green` whenever the rate is at or above the target; a rate exactly equal to the target is `green`, never `amber`",
         # 1 — a fixed interior point of the watch band, unaffected by the target boundary.
-        "`bandForRate` returns `amber` for a rate exactly equal to `WATCH_BAND_FACTOR` (0.7) x target",
+        # Scoped to the product as computed: "exactly 0.7 x target" is false of the clean code
+        # for a decimal such as 5.81 against 8.3 (`8.3 * 0.7` is 5.8100000000000005), and
+        # reviewers report it. The product is below the target for every positive target a
+        # board will see; where it is not (0, a negative, Infinity) the rate is green.
+        "`bandForRate` returns `amber` at the watch boundary: a rate equal to `target * WATCH_BAND_FACTOR` (0.7), as JavaScript computes that product, whenever that product is below the target",
         # 2 — scoped to a positive target: "a rate of 0 is always `red`" is false of the clean
         # code at `target <= 0` (`rate >= target` is checked first), and reviewers report it.
-        "`bandForRate` returns `red` for any rate below `WATCH_BAND_FACTOR` x target, and a rate of 0 is `red` for any positive target",
+        # The boundary is the computed product here too: 2.0999999999999996 is below 2.1 and
+        # is amber against a target of 3.
+        "For any positive target, `bandForRate` returns `red` for any rate below `target * WATCH_BAND_FACTOR` as JavaScript computes that product, and so for a rate of 0",
         # 3
         "`bandForRate` throws a `TypeError` when the rate is not a number",
         # 4

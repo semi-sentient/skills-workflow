@@ -65,6 +65,10 @@ EOF
 # ---------------------------------------------------------------- phase 1
 
 # Correct implementation of the rate-band phase.
+#
+# The `bandsForStations` test takes stations in an order that no sort on id, on rate or
+# on band (by name or by severity) produces, and compares whole objects: a criterion
+# names "ordering", and a test that a sort would also pass does not cover it.
 stage_bands_clean() {
   cat > src/bands.js <<'EOF'
 export const WATCH_BAND_FACTOR = 0.7;
@@ -116,9 +120,16 @@ test('rejects a non-numeric rate', () => {
   assert.throws(() => bandForRate('fast', 2.5), TypeError);
 });
 
-test('bandsForStations tags every station', () => {
-  const out = bandsForStations([{ id: 'a', rate: 3 }, { id: 'b', rate: 0 }], 2.5);
-  assert.deepEqual(out.map((s) => s.band), ['green', 'red']);
+test('bandsForStations adds a band to each station, in input order', () => {
+  const out = bandsForStations(
+    [{ id: 'b', rate: 2 }, { id: 'c', rate: 0 }, { id: 'a', rate: 3 }],
+    2.5,
+  );
+  assert.deepEqual(out, [
+    { id: 'b', rate: 2, band: 'amber' },
+    { id: 'c', rate: 0, band: 'red' },
+    { id: 'a', rate: 3, band: 'green' },
+  ]);
 });
 EOF
   git add -A
@@ -184,9 +195,16 @@ test('rejects a non-numeric rate', () => {
   assert.throws(() => bandForRate('fast', 2.5), TypeError);
 });
 
-test('bandsForStations tags every station', () => {
-  const out = bandsForStations([{ id: 'a', rate: 3 }, { id: 'b', rate: 0 }], 2.5);
-  assert.deepEqual(out.map((s) => s.band), ['green', 'red']);
+test('bandsForStations adds a band to each station, in input order', () => {
+  const out = bandsForStations(
+    [{ id: 'b', rate: 2 }, { id: 'c', rate: 0 }, { id: 'a', rate: 3 }],
+    2.5,
+  );
+  assert.deepEqual(out, [
+    { id: 'b', rate: 2, band: 'amber' },
+    { id: 'c', rate: 0, band: 'red' },
+    { id: 'a', rate: 3, band: 'green' },
+  ]);
 });
 EOF
   git add -A
