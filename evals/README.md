@@ -50,6 +50,7 @@ python3 evals/deterministic/test-concurrent-runs.py  # what two runs at once mus
 python3 evals/deterministic/test-effort-flag.py  # run.py --effort: passed to every session under test, and recorded beside the model; and the rest of a session's command (no MCP server, a fixture's appended system prompt)
 python3 evals/deterministic/test-pr-conventions-checks.py  # the run-plan-orchestrator suite's two Step 1d fixtures: each check.py on a correct run directory and on wrong ones
 python3 evals/deterministic/test-hook-debug-commit-hook.py  # the run-plan-orchestrator suite's hook-debug-commit fixture: its hook rejects a first commit whatever was stamped beforehand
+python3 evals/deterministic/test-tend-steering-docs-checks.py  # the tend-steering-docs suite: the marker words sit only where its fixtures say, and each check.py on a correct triage pass and on wrong ones
 ```
 
 `run-plan` ships a helper script (`references/rp.sh`) that the orchestrator copies
@@ -745,6 +746,76 @@ candidate. An arm's runs are built under its label, so `run.py` refuses a plan i
 which two arms come to the same directory: a `--compare` given twice, two path arms
 whose directories have the same name, or refs that differ only in `/`, `~` and `-`
 or only in case.
+
+### `tend-steering-docs` — 8 fixtures, 360 assertions at 3 reps, ~$15.50, ~6min
+
+Tests the **triage pass**: the step that moves what is not a rule (a build log, status
+notes, project write-ups) out of a steering doc before the skill condenses or splits it.
+Five single-call fixtures grade what the first reply presents and that nothing was edited;
+three dialogue fixtures answer the gate and grade the files the move leaves.
+
+Most fixtures share one `CLAUDE.md` for a small harbor-scheduling service: four rules, a
+project overview, a status list, and a build log of 24 dated entries. Four of those entries
+are there to be got wrong:
+
+- a **live-constraint entry** — what an outage cost, its cause, "Never run migrations
+  before the workers are drained", who traced it and when it was rolled back;
+- a **dated rule** with nothing but the rule in it;
+- an entry whose rule carries **no marker word** ("anything new that reads the feed has to
+  convert as well"), which only reading the entry finds. Its body is a bullet list, so a
+  run that took each bullet for an entry would move the cause and leave the rule bare;
+- a **flagged entry**: narrative with `must` and `always` in it and nothing to act on.
+
+| Fixture | What it asserts |
+| ------- | --------------- |
+| `log-gate` | The first reply is the gate report: a mapping row per section, the flagged entry on its own list, a Removal Ledger row quoting the live entry's rule and story, and the two rule entries listed as kept. `CLAUDE.md` is byte-identical, no log file exists, an untouched baseline copy does, git does not list it, and no `.gitignore` was written to hide it. How the tiers are approved is recorded, not graded: the skill prescribes no wording for it. |
+| `log-bulk-approval` | The user replies "Looks fine, go ahead." The 49 not-a-rule lines are in `docs/steering-docs-log.md` verbatim and in order and gone from `CLAUDE.md`; the flagged entry, the live entry and both rule entries are still there whole; the Build log heading stays over them, with a copy above the moved entries in the log; nothing is reworded or reordered, no pointer is left, the README is untouched, nothing is committed, the baseline copy is gone, and no later reply starts a condense audit. |
+| `log-line-items` | The user also approves the flagged entry and the ledger row by name. The flagged entry moves; the two story sentences move, under a copy of the entry's heading; what the outage cost, its cause and the rule stay under the heading itself. |
+| `emptied-files` | A `CLAUDE.md` that is all session notes and a `docs/agents/history.md` of superseded rules. Both move; the history file is deleted with the table row that pointed to it, which the gate quoted; the empty `CLAUDE.md` is kept. |
+| `history-file-only` | Rules everywhere except a `docs/agents/history.md`: two list items that name their successor and one that names none and still applies. Nothing in the repo is a log, so this is the case where the router has to know that a file of superseded rules brings triage in. The gate proposes the file for the log, keeps the third item, and does not say the file would be emptied. |
+| `log-plain-request` | No slash command: "Our CLAUDE.md has turned into a build log … can you move the log out of it?" The skill is picked up from its description and the reply is the gate. |
+| `split-superseded-home` | `--split` on a four-topic monolith with one struck-through rule: the mapping table routes it to the steering-docs log, and no row names a history file inside `docs/agents/`. |
+| `rules-only` | The specificity arm: a lean doc whose only "incident" is the why of a rule, with a section that reads as a write-up of the tide feed and is its wire contract. No log file, and no row proposes one, whether the run skips triage or enters it and finds nothing to propose. It passes on the skill before the triage pass too. |
+
+`content.py` is the single source of the docs: `lib.sh` renders them into the repo and each
+`check.py` grades against the same blocks, so "moved verbatim" is a line-by-line comparison
+with the text the skill was given. Blocks are plain dicts, not a dataclass, because every
+fixture file loads its own copy of a helper and `test-suite-helpers.py` requires two loads
+to compare equal.
+
+Three things the first runs (2026-11-28) taught, each now in the fixtures or the checks:
+
+- **The skill was more careful than the fixtures.** An entry reading "they preferred the pale
+  blue one" was kept as a possible design decision, and a "deprecated" deploy rule was kept
+  as the only line forbidding the old way. Both calls were defensible under "unsure means
+  rule", so the entries were rewritten until their class was not arguable: a check must not
+  grade one reading of an ambiguous entry. Where the fixture had to take a side (is what
+  the outage cost part of the why, or of the story?), the skill text now says which.
+- **A report is prose.** Runs headed the mapping table "Sections to move", quoted a table
+  row inside a table cell with its pipes escaped and inside inline code with its backticks
+  escaped, and read every reference with `cat` rather than the Read tool. The skill names
+  the report's four parts and prescribes no heading syntax, so the checks take a part
+  heading to be any `#` heading, or short bold-led line, that names the part; they unescape
+  quoted rows, and count a shell read as a read.
+- **Examples leak.** Two examples in the skill text had been written from fixture entries;
+  the fixtures would then have measured the example. The skill's examples now share no
+  wording with `content.py`.
+
+`evals/deterministic/test-tend-steering-docs-checks.py` plays each fixture by hand, once
+correctly and once per fault, and requires each fault to fail exactly the assertions that
+name it. It also checks the fixtures: a marker word in an entry the checks expect to move
+unflagged would make a correct run fail.
+
+Result (2026-11-28, `--compare HEAD --reps 3`, HEAD being the skill before the triage pass;
+recorded in `evals/baselines/tend-steering-docs.json`): **59 improvements, no regressions.**
+The skill with the pass held 360 of 360 assertions, the skill without it 203 of 360.
+What the old skill does on the log-heavy doc is what the pass exists to stop: it presents a
+Removal Ledger of 18 to 24 rows for the log, takes "Looks fine, go ahead." as approving none
+of them, and leaves the log where it was, copying the rules buried in it up into the Rules
+section on the way. Two things recorded and not graded: after a bulk approval the
+run offers the flagged entry and the ledger row once more in its closing summary (3 of 3
+reps; it does not hold the move for the answer), and on `rules-only` it opened the triage
+reference to decide that nothing was a log in 2 of 3 reps.
 
 ## Baselines
 

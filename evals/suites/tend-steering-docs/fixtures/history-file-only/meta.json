@@ -1,0 +1,6 @@
+{
+  "skill": "tend-steering-docs",
+  "description": "Rules in AGENTS.md and a topic doc, and a docs/agents/history.md that is the only thing in the repo that is not a rule: triage still comes first, its gate proposes the two superseded items for the log and keeps the third, which names no successor",
+  "args": "",
+  "timeout_s": 1500
+}

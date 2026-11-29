@@ -1,0 +1,6 @@
+{
+  "skill": "tend-steering-docs",
+  "description": "--split on a four-topic monolith with one rule it strikes through and marks superseded: the mapping table routes that rule to docs/steering-docs-log.md, not to a history file inside docs/agents/, and stops before creating anything",
+  "args": "--split",
+  "timeout_s": 1500
+}
