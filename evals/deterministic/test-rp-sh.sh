@@ -157,30 +157,63 @@ cat > "$WORK/bin/gh" <<'GH'
 #!/usr/bin/env bash
 # stub: `gh issue view N --json body --jq .body` prints $GH_BODY_FILE; `gh issue edit N --body-file F` copies F there;
 # `gh pr list …` prints nothing for its first two calls, then a PR number (counter in $GH_PR_CTR).
-# The PR is two files under $GH_PR_DIR: `gh pr edit N --title T --body-file F --base B` writes them (and counts
-# itself in `edits`), `gh pr view N --json title,body --jq …` prints the title line, then the body (and counts
+# The PR is two files under $GH_PR_DIR. Its one write is the REST call,
+# `gh api [--hostname H] -X PATCH repos/O/R/pulls/N -f title=T -F body=@F [-f base=B] [--jq .html_url]` (counted in
+# `edits`, its host and endpoint kept in `endpoint`). As in gh: {owner}/{repo} is the current repository (o/r), the
+# host is gh's default (github.com here) unless --hostname names another, -f sends its value as written and -F reads
+# @file, and a failed call prints the error body on stdout; a PR that is not at that host and endpoint is a 404.
+# `gh pr edit` fails as an older gh does, on the classic-Projects field GitHub retired (and counts itself in
+# $GH_PR_EDIT_CALLS). `gh pr view N --json url --jq .url` prints $GH_PR_URL;
+# `gh pr view N --json title,body --jq …` prints the title line, then the body (and counts
 # itself in `views`). Before a view prints, the repo's auto-open workflow may write the body over the run's own, as
 # $GH_PR_REWRITE says: `once` (title and body, before the second view, so the run's edit has already been read back
 # intact once, as when a bot's second write lands after the edit succeeded), `always`, or unset
 # for never. $GH_PR_VIEW_SLEEP makes each view that slow; $GH_PR_VIEW_WARN adds a stderr line to a successful one.
+pr_url="${GH_PR_URL:-https://github.com/o/r/pull/57}"
+if [ "$1" = api ]; then
+  shift; host=github.com; method=GET; ep=; jq=; title=; body=; base=
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --hostname) host="$2"; shift 2 ;;
+      -X) method="$2"; shift 2 ;;
+      --jq) jq="$2"; shift 2 ;;
+      -f) case "$2" in
+            title=*) title="${2#title=}" ;;
+            base=*) base="${2#base=}" ;;
+            body=*) body="$GH_PR_DIR/.raw-body"; printf '%s' "${2#body=}" > "$body" ;;
+            *) echo "stub gh: unexpected api field -f $2" >&2; exit 2 ;;
+          esac; shift 2 ;;
+      -F) case "$2" in
+            body=@*) body="${2#body=@}" ;;
+            *) echo "stub gh: unexpected api field -F $2" >&2; exit 2 ;;
+          esac; shift 2 ;;
+      -*) echo "stub gh: unexpected api argument $1" >&2; exit 2 ;;
+      *) ep="$(printf '%s' "$1" | sed 's|{owner}/{repo}|o/r|')"; shift ;;
+    esac
+  done
+  if [ -n "${GH_PR_EDIT_FAIL:-}" ]; then echo '{"message":"Resource not accessible by integration","status":"403"}'; echo "gh: Resource not accessible by integration (HTTP 403)" >&2; exit 1; fi
+  if [ "$method https://$host/$(printf '%s' "${ep#repos/}" | sed 's|/pulls/|/pull/|')" != "PATCH $pr_url" ] || [ -z "$title" ] || [ ! -f "$body" ]; then
+    echo '{"message":"Not Found","status":"404"}'; echo "gh: Not Found (HTTP 404)" >&2; exit 1
+  fi
+  printf '%s\n' "$title" > "$GH_PR_DIR/title"; cp "$body" "$GH_PR_DIR/body"
+  [ -z "$base" ] || printf '%s\n' "$base" > "$GH_PR_DIR/base"
+  printf '%s %s\n' "$host" "$ep" > "$GH_PR_DIR/endpoint"; echo x >> "$GH_PR_DIR/edits"
+  if [ "$jq" = .html_url ]; then echo "$pr_url"; else printf '{"number":57,"html_url":"%s"}\n' "$pr_url"; fi
+  exit 0
+fi
 case "$1 $2" in
   "issue view") cat "$GH_BODY_FILE" ;;
   "issue edit") if [ -n "${GH_FAIL:-}" ]; then echo "boom" >&2; exit 1; fi; shift 3; cp "$2" "$GH_BODY_FILE" ;;
   "pr list") n=$(cat "$GH_PR_CTR"); echo $((n + 1)) > "$GH_PR_CTR"; if [ "$n" -ge 2 ]; then echo 57; fi ;;
   "pr edit")
-    if [ -n "${GH_PR_EDIT_FAIL:-}" ]; then echo "GraphQL: Resource not accessible" >&2; exit 1; fi
-    shift 3
-    while [ $# -gt 0 ]; do
-      case "$1" in
-        --title) printf '%s\n' "$2" > "$GH_PR_DIR/title" ;;
-        --body-file) cp "$2" "$GH_PR_DIR/body" ;;
-        --base) printf '%s\n' "$2" > "$GH_PR_DIR/base" ;;
-        *) echo "stub gh: unexpected pr edit argument $1" >&2; exit 2 ;;
-      esac
-      shift 2
-    done
-    echo x >> "$GH_PR_DIR/edits" ;;
+    echo x >> "$GH_PR_EDIT_CALLS"
+    echo "GraphQL: Projects (classic) is being deprecated in favor of the new Projects experience, see: https://github.blog/changelog/2024-05-23-sunset-notice-projects-classic/. (repository.pullRequest.projectCards)" >&2; exit 1 ;;
   "pr view")
+    if [ "$5" = url ]; then
+      if [ -n "${GH_PR_URL_FAIL:-}" ]; then echo "GraphQL: Could not resolve to a PullRequest with the number of $3. (repository.pullRequest)" >&2; exit 1; fi
+      [ -z "${GH_PR_VIEW_WARN:-}" ] || echo "A new release of gh is available" >&2
+      echo "$pr_url"; exit 0
+    fi
     if [ -n "${GH_PR_VIEW_FAIL:-}" ]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi
     v=$(( $(cat "$GH_PR_DIR/views" 2>/dev/null || echo 0) + 1 )); echo "$v" > "$GH_PR_DIR/views"
     case "${GH_PR_REWRITE:-}" in
@@ -194,7 +227,7 @@ case "$1 $2" in
 esac
 GH
 chmod +x "$WORK/bin/gh"
-export PATH="$WORK/bin:$PATH" GH_BODY_FILE="$WORK/gh-body.txt" GH_PR_CTR="$WORK/pr-ctr" GH_PR_DIR="$WORK/pr"
+export PATH="$WORK/bin:$PATH" GH_BODY_FILE="$WORK/gh-body.txt" GH_PR_CTR="$WORK/pr-ctr" GH_PR_DIR="$WORK/pr" GH_PR_EDIT_CALLS="$WORK/pr-edit-calls"
 mkdir -p "$GH_PR_DIR"
 echo "amend / add-criterion"
 # Plan state here: Phase 1 C1 [x], C2 [x] (wrapped), C3 [ ]; Phase 6A C1 [x]; three [x] in all.
@@ -816,6 +849,11 @@ out="$(bash "$RPS" pr-attach 57 'Demo feature' "$WORK/pr-body.md" main 10 1 2>"$
 check "pr-attach on a PR nothing rewrites exits 0 after one edit" $([ $rc -eq 0 ] && [ "$(wc -l < "$GH_PR_DIR/edits" | tr -d ' ')" = 1 ] && echo 0 || echo 1) "rc=$rc out=$out $(cat "$WORK/err.txt")"
 eq "…reporting the confirmation, with no re-apply" "PR #57: title and body confirmed on three reads in a row" "$out"
 check "…having set the title, the body and the base (a CRLF and a trailing blank line in the read-back still match)" $([ "$(cat "$GH_PR_DIR/title")" = 'Demo feature' ] && cmp -s "$WORK/pr-body.md" "$GH_PR_DIR/body" && [ "$(cat "$GH_PR_DIR/base")" = main ] && echo 0 || echo 1) "$(cat "$GH_PR_DIR/title" "$GH_PR_DIR/base")"
+eq "…through the REST call, at the host and repository in the PR's own URL" "github.com repos/o/r/pulls/57" "$(cat "$GH_PR_DIR/endpoint" 2>/dev/null)"
+pr_reset; cp "$WORK/pr-body.md" "$WORK/pr body @1.md"
+out="$(GH_PR_URL=https://ghe.example.com/team/app/pull/57 bash "$RPS" pr-attach 57 '@team: a=b for {owner}/{repo}, 100%' "$WORK/pr body @1.md" main 10 1 2>"$WORK/err.txt")"; rc=$?
+check "a PR on another host, in a repository gh api would not pick for itself, is edited where its URL says" $([ $rc -eq 0 ] && [ "$(cat "$GH_PR_DIR/endpoint" 2>/dev/null)" = "ghe.example.com repos/team/app/pulls/57" ] && echo 0 || echo 1) "rc=$rc out=$out endpoint=$(cat "$GH_PR_DIR/endpoint" 2>/dev/null) $(cat "$WORK/err.txt")"
+check "…its title, which gh could read a file, a field or a placeholder into, sent as written, and its body read from a path with a space and an @" $([ "$(cat "$GH_PR_DIR/title")" = '@team: a=b for {owner}/{repo}, 100%' ] && cmp -s "$WORK/pr-body.md" "$GH_PR_DIR/body" && echo 0 || echo 1) "title=$(cat "$GH_PR_DIR/title")"
 # The Step 5d sequence as completion-templates.md writes it: the poll sees the PR, the edit
 # succeeds and reads back intact, and only then does the workflow's second write replace the body.
 pr_reset; printf '0' > "$GH_PR_CTR"
@@ -841,7 +879,16 @@ out="$(GH_PR_VIEW_FAIL=1 bash "$RPS" pr-attach 57 'Demo feature' "$WORK/pr-body.
 check "a PR that cannot be read back is not confirmed either, and is not re-applied blind" $([ $rc -eq 1 ] && printf '%s' "$out" | grep -Fq 'last read: could not read the PR: HTTP 502: Bad Gateway' && [ "$(wc -l < "$GH_PR_DIR/edits" | tr -d ' ')" = 1 ] && echo 0 || echo 1) "rc=$rc out=$out"
 pr_reset
 out="$(GH_PR_EDIT_FAIL=1 bash "$RPS" pr-attach 57 'Demo feature' "$WORK/pr-body.md" main 3 1 2>"$WORK/err.txt")"; rc=$?
-check "a failing gh pr edit fails at once with gh's error" $([ $rc -ne 0 ] && [ -z "$out" ] && grep -q 'gh pr edit 57 failed: GraphQL: Resource not accessible' "$WORK/err.txt" && echo 0 || echo 1) "rc=$rc out=$out $(cat "$WORK/err.txt")"
+check "a failing edit fails at once with gh's error" $([ $rc -ne 0 ] && [ -z "$out" ] && [ "$(cat "$WORK/err.txt")" = 'rp.sh: pr-attach: could not edit PR #57: gh: Resource not accessible by integration (HTTP 403)' ] && echo 0 || echo 1) "rc=$rc out=$out $(cat "$WORK/err.txt")"
+pr_reset
+out="$(GH_PR_URL_FAIL=1 bash "$RPS" pr-attach 57 'Demo feature' "$WORK/pr-body.md" main 3 1 2>"$WORK/err.txt")"; rc=$?
+check "a PR gh cannot find fails at once with gh's error, before any edit" $([ $rc -ne 0 ] && [ -z "$out" ] && grep -Fq 'pr-attach: could not find PR #57: GraphQL: Could not resolve to a PullRequest with the number of 57.' "$WORK/err.txt" && [ ! -e "$GH_PR_DIR/edits" ] && echo 0 || echo 1) "rc=$rc out=$out $(cat "$WORK/err.txt")"
+refused=0
+for u in https://github.com/o/r/issues/57 https://github.com/o/r/pull/570 https://github.com/o/r/extra/pull/57 "$(printf 'A new release of gh is available\nhttps://github.com/o/r/pull/57')"; do
+  out="$(GH_PR_URL="$u" bash "$RPS" pr-attach 57 'Demo feature' "$WORK/pr-body.md" main 3 1 2>"$WORK/err.txt")"; rc=$?
+  [ $rc -ne 0 ] && [ -z "$out" ] && grep -Fq "PR #57 has an unexpected URL '$(printf '%s' "$u" | sed -n 1p)" "$WORK/err.txt" && refused=$((refused + 1))
+done
+check "…and so does anything but that PR's own URL: an issue's, another PR's, a longer path, a second line" $([ "$refused" -eq 4 ] && [ ! -e "$GH_PR_DIR/edits" ] && echo 0 || echo 1) "refused=$refused of 4 $(cat "$WORK/err.txt")"
 bash "$RPS" pr-attach abc 'T' "$WORK/pr-body.md" main 2>"$WORK/err.txt"; rc1=$?
 bash "$RPS" pr-attach 57 'T' "$WORK/no-such-body.md" main 2>"$WORK/err2.txt"; rc2=$?
 bash "$RPS" pr-attach 57 'T' "$WORK/pr-body.md" main 10 5 2>"$WORK/err3.txt"; rc3=$?
@@ -849,6 +896,19 @@ bash "$RPS" pr-attach 57 'T' "$WORK/pr-body.md" 2>"$WORK/err4.txt"; rc4=$?
 check "pr-attach refuses a non-numeric PR, a missing body file, a timeout with no room for three reads, and a missing base" $([ $rc1 -ne 0 ] && grep -q 'not a PR number' "$WORK/err.txt" && [ $rc2 -ne 0 ] && grep -q 'no body file' "$WORK/err2.txt" && [ $rc3 -ne 0 ] && grep -q 'no room for three reads' "$WORK/err3.txt" && [ $rc4 -ne 0 ] && grep -q 'missing <base_branch>' "$WORK/err4.txt" && echo 0 || echo 1) "rc=$rc1 $rc2 $rc3 $rc4 $(cat "$WORK"/err*.txt)"
 check "…before any edit reaches the PR" $([ ! -e "$GH_PR_DIR/edits" ] && echo 0 || echo 1) "$(cat "$GH_PR_DIR/edits" 2>/dev/null)"
 check "pr-attach leaves no stderr scratch file behind" $(! ls "$SCRATCH"/.pr-attach-stderr.* >/dev/null 2>&1 && echo 0 || echo 1) "$(ls "$SCRATCH"/.pr-attach-stderr.* 2>/dev/null)"
+check "no pr-attach above ran gh pr edit, which older gh versions fail on every time" $([ ! -e "$GH_PR_EDIT_CALLS" ] && echo 0 || echo 1) "$(cat "$GH_PR_EDIT_CALLS" 2>/dev/null | wc -l) call(s)"
+# What a hand-off message tells a person to run has to work for them too: each printed command, with its
+# placeholders filled, against the same stub.
+n=0; set_ok=0
+while IFS= read -r line; do
+  n=$((n + 1)); pr_reset
+  cmd="$(printf '%s' "$line" | sed "s|<number>|57|; s|\"<pr_title>\"|'Demo feature'|; s|\"\.\.\.\"|'Demo feature'|; s|<path>|'$WORK/pr-body.md'|")"
+  out="$(eval "$cmd" 2>&1)" && [ "$out" = "https://github.com/o/r/pull/57" ] && [ "$(cat "$GH_PR_DIR/title")" = 'Demo feature' ] && cmp -s "$WORK/pr-body.md" "$GH_PR_DIR/body" && set_ok=$((set_ok + 1))
+done <<HANDOFF
+$(grep -E '^ +gh api -X PATCH ' "$SKILL/references/completion-templates.md")
+HANDOFF
+eq "each of completion-templates.md's three hand-off messages prints a REST command that sets the title and the body, and answers with the PR's link" "3 3" "$n $set_ok"
+check "…and none prints gh pr edit" $(grep -Eq '^ +gh pr edit' "$SKILL/references/completion-templates.md" && echo 1 || echo 0) "$(grep -En '^ +gh pr edit' "$SKILL/references/completion-templates.md")"
 
 echo "section"
 out="$(bash "$RPS" section fix-cycles.md 'Corrective-pass budget')"

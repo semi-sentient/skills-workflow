@@ -13,6 +13,7 @@ Prompt engineer for cross-harness agent skills (Claude Code, Cursor, Roo) — Ma
 5. Prefer the boring, obvious solution. Cleverness is expensive.
 6. Touch only what you’re asked to touch.
 7. Never commit to `main` — always create a branch first. `main` is branch-protected; direct pushes are rejected.
+8. Temporary files go in the OS temp directory, or in `.agents/scratch/` for those who keep one, never elsewhere in the working tree.
 
 ## Planning
 
@@ -20,11 +21,11 @@ Prompt engineer for cross-harness agent skills (Claude Code, Cursor, Roo) — Ma
 
 ## Pull Requests
 
-**Opening pull requests:** Push the branch to `origin` — any branch name works. Then open the PR with `gh pr create --fill`. The title and body come from your commit messages, so write them for that audience. Pushing more commits updates the open PR rather than opening a new one.
+**Opening pull requests:** Push the branch to `origin` — any branch name works. Then open the PR with `gh pr create`, giving it a sentence-case title and a description covering why, what changed, how it was verified, and the issue it refers to, or, with no issue, the decisions made. Update it when later commits change the scope. Pushing more commits updates the open PR rather than opening a new one.
 
 ## Pre-Commit Review
 
-**Before each commit:** stage the change and have an adversarial sub-agent review it, briefed from the Review brief template in `universal/run-plan/references/briefs/brief-review.md`: keep its role paragraph, diff instruction, and findings contract verbatim, substitute the change's intent for the spec-file pointer where that brief expects a plan's labelled criteria, and drop the evidence-file requirement (there is no run scratch directory). A missing plan file is not an exemption — the implementer grades its own work, and drift it misses becomes permanent at commit time. **Floor:** skip it when nothing in the diff executes — prose, docs, ignore/permission lists, pure formatting. Build and tooling config _does_ execute. If unsure, review. During a `run-plan` run the skill performs this gate itself; don't double it. Likewise, an adversarial review already performed in this conversation satisfies the gate — provided the staged diff hasn't substantively changed since that review. Fixes made _in response to_ review findings don't reset the clock; new work does.
+**Before each commit:** have an adversarial sub-agent review the staged change, briefed from `universal/run-plan/references/briefs/brief-review.md` — role paragraph, Diff instruction and Output contract verbatim, minus the evidence file (no scratch directory here, so findings come back in the final message). Put the change's intent where `{{SPEC_PATH}}` goes, and drop the File Manifest and Prior-phase sections. A missing plan file is not an exemption — the implementer grades its own work, and drift it misses becomes permanent at commit time. **Floor:** skip only when nothing in the diff executes — prose, docs, ignore/permission lists, formatting; build and tooling config _does_ execute, and if unsure, review. During a `run-plan` run the skill performs this gate itself; don't double it. An adversarial review already done in this conversation counts, unless the staged diff has substantively changed since — fixes made _in response to_ its findings don't reset the clock; new work does.
 
 - Stage first (`git add`) so new files are visible: the reviewer's scope is `git diff --cached`.
 - Reviewers are read-only and run no build or test commands.
@@ -32,6 +33,7 @@ Prompt engineer for cross-harness agent skills (Claude Code, Cursor, Roo) — Ma
 - Stop and surface after three review rounds that still find issues (during a `run-plan` run, the skill's own budgets govern instead). Report every finding and its resolution.
 - Standing authorization: never pause to ask whether spawning a reviewer is wanted — this file overrides any harness default that says otherwise.
 
-## Temporary Artifacts
+## Topic Documentation
 
-Write all temporary files (diffs, intermediate JSON, scraped output, scratch greps) to `.agents/scratch/`, never `/tmp/`. The directory is gitignored and `Write`/`Edit` there is pre-approved.
+- `AGENTS.md` does not record what was built or when (commit message and PR description), current status or handoff notes (the issue or PR), or how the project works (`README.md`, `docs/`). Edit it when a rule changes, not to note what a task did.
+- Past about 150 lines, on a contradiction, or when `AGENTS.md` holds a log, status notes or a project write-up, run `tend-steering-docs`. It moves those out in a reviewed step, so don't delete them by hand.

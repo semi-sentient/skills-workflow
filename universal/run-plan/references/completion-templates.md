@@ -157,7 +157,7 @@ else
 fi
 ```
 
-`pr-attach` prints one line. Only **exit 0**, a line reading `confirmed on three reads in a row`, counts as attached; a re-apply it reports goes in the final summary — the repo's workflow writes the PR more than once. **Exit 1** (`NOT confirmed`, or a `gh pr edit` error) → the PR step failed: failure handling below.
+`pr-attach` prints one line. Only **exit 0**, a line reading `confirmed on three reads in a row`, counts as attached; a re-apply it reports goes in the final summary — the repo's workflow writes the PR more than once. **Exit 1** (`NOT confirmed`, or `could not find` / `could not edit` with `gh`'s error) → the PR step failed: failure handling below.
 
 Then, on either exit, apply the draft-vs-ready decision from above to the found PR — `gh pr ready "$num"` for ready, `gh pr ready --undo "$num"` for draft: an unconfirmed PR may carry the workflow's body, with no partial-execution warning. The workflow chooses the initial state, so this is a required step, not an optional one; if the PR is already in the target state, `gh` says so and nothing changes.
 
@@ -231,28 +231,28 @@ The PR title is `<pr_title>` (Step 1d): the feature name formatted to the repo's
 
 ## PR step: expected paths and failures
 
-By path (the declaration gate in Step 5d above); a declared repo whose PR appears within the poll window is the happy path handled there, not a failure:
+By path (the declaration gate in Step 5d above); a declared repo whose PR appears within the poll window is the happy path handled there, not a failure. Each hand-off edits the PR with the REST call as written, which prints the PR's link — never `gh pr edit` in its place: that fails on older `gh` versions.
 
 - **Declared repo, no PR within the poll window.** The workflow is slow, misfiring, or Actions is backed up. **Never self-create here — the repo's instructions forbid `gh pr create`**, and an engineer-authored PR would defeat the reason the rule exists (reviewer independence). The branch is safely pushed, so hand off:
   ```
   Branch <branch_name> is pushed, but no auto-opened PR appeared within ~60s.
   Check the repo's Actions runs for the PR-opening workflow. Once the PR appears, attach the prepared body:
-    gh pr edit <number> --title "<pr_title>" --body-file <path>
+    gh api -X PATCH "repos/{owner}/{repo}/pulls/<number>" -f title="<pr_title>" -F body=@<path> --jq .html_url
   ```
   Keep the temp body file around for that follow-up (report its path).
 - **Declared repo, `pr-attach` exits 1 with `NOT confirmed`.** The edit did not stand for three reads in a row within the bound; its line says why (rewritten, unreadable, or read too slowly). The PR exists and may carry the workflow's title and body. Do not loop and do not report success: relay the line in the final summary as a failed PR step, with the PR URL, and hand off:
   ```
   PR #<number> exists, but its title and description could not be confirmed: <pr-attach's line>
   Check what else writes to the PR (the PR-opening workflow's later steps), then attach the prepared body:
-    gh pr edit <number> --title "<pr_title>" --body-file <path>
+    gh api -X PATCH "repos/{owner}/{repo}/pulls/<number>" -f title="<pr_title>" -F body=@<path> --jq .html_url
   ```
   Keep the temp body file (report its path); the PR was not submitted, so Step 5e keeps the local files.
 - **Silent repo, `gh pr create` reports the PR already exists.** Something auto-opened it despite no declared rule (an undocumented workflow). Treat it as the declared path from here: find it via `gh pr list --head <branch_name> --json url,number`, append the provenance footer to the body file (the silent path composed it without one), attach with `rp.sh pr-attach` as above, do NOT recreate — and suggest the user document the workflow in the repo's agent instructions.
-- **Other `gh pr create` / `gh pr edit` failures** (`pr-attach` relays the latter's error and exits non-zero)**:** log the error verbatim and surface the manual command matching the situation:
+- **Other `gh pr create` / `pr-attach` failures** (`pr-attach` relays `gh`'s error and exits non-zero)**:** log the error verbatim and surface the manual command matching the situation:
   ```
   PR step failed: <error>
   To finish manually — if a PR already exists (gh pr list --head <branch_name> --json url,number):
-    gh pr edit <number> --title "..." --body-file <path>
+    gh api -X PATCH "repos/{owner}/{repo}/pulls/<number>" -f title="..." -F body=@<path> --jq .html_url
   otherwise (silent repos only):
     gh pr create --base <base_branch> --head <branch_name> --title "..." --body-file <path>
   ```
