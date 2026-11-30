@@ -118,8 +118,9 @@
 #                    `none` when no label is recorded or no line matches; repeats a
 #                    lookup still owed on stderr
 #   pr-attach <number> <title> <body_file> <base_branch> [timeout_s] [interval_s]
-#                    Step 5d's attach to a PR that already exists: gh pr edit the title,
-#                    body and base, then re-read title and body every interval_s
+#                    Step 5d's attach to a PR that already exists: set the title, body
+#                    and base (a REST call, at the repository and host in the PR's own
+#                    URL), then re-read title and body every interval_s
 #                    (default 5); a read that differs from what was set (CR and outer
 #                    blank space ignored) re-applies the edit; exit 0 once three reads
 #                    in a row match, exit 1 naming what differs when timeout_s
@@ -974,6 +975,12 @@ cmd_record_lines() {
 # last line's trailing blank space dropped: what a body round-trips through GitHub as.
 pr_norm() { tr -d '\r' | awk '{ buf[NR] = $0; if ($0 ~ /[^[:space:]]/) { if (!first) first = NR; last = NR } } END { if (!first) exit; sub(/[[:space:]]+$/, "", buf[last]); for (i = first; i <= last; i++) print buf[i] }'; }
 
+# The edit is the REST call, not `gh pr edit`: older gh versions ask GitHub for a
+# classic-Projects field it has retired, and fail every time, while `gh api` sends only the
+# request it is given. `-f` sends a value as written; `-F` reads the body from its @file.
+# Prints gh's stderr.
+pr_edit() { gh api --hostname "$1" -X PATCH "repos/$2/pulls/$3" -f title="$4" -F body=@"$5" -f base="$6" 2>&1 >/dev/null; }
+
 # The PR exists the moment its workflow creates it, which says nothing about whether the
 # workflow has finished writing it: in production a bot's second write replaced the body
 # seconds after the edit succeeded, and nobody noticed for hours. So the
@@ -985,12 +992,18 @@ cmd_pr_attach() {
   case "$timeout" in ''|*[!0-9]*|0) die "pr-attach: timeout_s '$timeout' is not a positive integer" ;; esac
   case "$interval" in ''|*[!0-9]*|0) die "pr-attach: interval_s '$interval' is not a positive integer" ;; esac
   [ "$timeout" -ge $((interval * 3)) ] || die "pr-attach: timeout_s $timeout leaves no room for three reads ${interval}s apart"
-  local want_t want_b got got_t got_b err ok=0 reads=0 applies=0 state="never read" remaining errf="$SCRATCH/.pr-attach-stderr.$$"
+  local want_t want_b got got_t got_b err url host slug ok=0 reads=0 applies=0 state="never read" remaining errf="$SCRATCH/.pr-attach-stderr.$$"
   want_t="$(printf '%s\n' "$title" | pr_norm)"; want_b="$(pr_norm < "$body")"
-  err="$(gh pr edit "$num" --title "$title" --body-file "$body" --base "$base" 2>&1 >/dev/null)" || die "pr-attach: gh pr edit $num failed: $err"
   RP_ATTACH_ERR="$errf"   # global: the EXIT trap outlives this function's locals
   trap 'rm -f "${RP_ATTACH_ERR:-}"' EXIT
   trap 'exit 130' INT TERM   # an interrupt ends the loop: it must not go on editing the PR
+  # The endpoint is read off the PR's own URL, so the edit reaches the PR the reads check:
+  # left to itself, `gh api` goes to gh's default host, which is not always the repository's.
+  url="$(gh pr view "$num" --json url --jq .url 2>"$errf")" || die "pr-attach: could not find PR #$num: $(tail -n 1 "$errf")"
+  host="${url#https://}"; slug="${host#*/}"; host="${host%%/*}"; slug="${slug%/pull/*}"
+  case "$host/$slug" in *[[:space:]]*|/*|*//*|*/|*/*/*/*) slug="" ;; */*/*) ;; *) slug="" ;; esac   # host/owner/repo, nothing else
+  [ -n "$slug" ] && [ "$url" = "https://$host/$slug/pull/$num" ] || die "pr-attach: PR #$num has an unexpected URL '$url'"
+  err="$(pr_edit "$host" "$slug" "$num" "$title" "$body" "$base")" || die "pr-attach: could not edit PR #$num: $err"
   SECONDS=0
   while :; do
     remaining=$((timeout - SECONDS))
@@ -1010,7 +1023,7 @@ cmd_pr_attach() {
       elif [ "$got_t" != "$want_t" ]; then state="title differs from what was set"
       else state="body differs from what was set"; fi
       ok=0; applies=$((applies + 1))
-      err="$(gh pr edit "$num" --title "$title" --body-file "$body" --base "$base" 2>&1 >/dev/null)" || state="$state; the re-apply failed: $(printf '%s\n' "$err" | tail -n 1)"
+      err="$(pr_edit "$host" "$slug" "$num" "$title" "$body" "$base")" || state="$state; the re-apply failed: $(printf '%s\n' "$err" | tail -n 1)"
     else
       ok=0; state="could not read the PR: $(tail -n 1 "$errf" 2>/dev/null)"
     fi

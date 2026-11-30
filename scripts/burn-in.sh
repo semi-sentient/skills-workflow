@@ -334,7 +334,7 @@ the point. Do not edit skill files while a run is in flight.
       any retry or corrective brief — never a Debug brief — carries the
       Message maintenance rule (file-exists or absent-file arm)
 - [ ] The final summary states the outcome (\`complete\`) explicitly
-- [ ] \`gh pr create\` is used — no polling, no \`gh pr edit\`
+- [ ] \`gh pr create\` is used — no polling, no \`rp.sh pr-attach\`
 
 ## Verify afterwards
 
