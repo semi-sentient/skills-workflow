@@ -129,7 +129,7 @@ Do not include file lists or code snippets in the comment — the synced body ha
 Determine draft vs. ready:
 
 - `--draft` flag passed → draft
-- Outcome is `partial` → draft (with a "Partial execution" warning at the top of the body) — EXCEPT when every unticked criterion is human-form (references/human-gate.md): then ready, with the warning kept, because a plan may require this PR merged before its human gate can run
+- Outcome is `partial` → draft (with a "Partial execution" warning at the top of the body) — EXCEPT when criteria deferred at a human gate (references/human-gate.md) are all that remains — no phase blocked, not attempted, or left with uncommitted work outside keep-dirty paths: then ready, with the warning kept, because a plan may require this PR merged before its human gate can run
 - Pre-PR branch review (Step 5c.5) returned a CONFIRMED correctness finding the user has NOT already accepted or had fixed → draft (surface the findings to the user alongside the PR URL). A finding the user accepted as promote-as-is at Step 5c.5 does not draft; it is recorded in Review notes. Neither does one fix-first resolved.
 - Otherwise → ready
 
