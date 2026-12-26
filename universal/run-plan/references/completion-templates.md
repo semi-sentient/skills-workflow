@@ -177,7 +177,7 @@ gh pr create \
 ### PR body template
 
 ```markdown
-> ⚠ **Partial execution** — N of M phases complete. See plan for incomplete phases. Promote to ready when remaining work is finished. <!-- include this line ONLY when outcome is partial -->
+> ⚠ **Partial execution** — N of M phases complete. See plan for incomplete phases. <Promote to ready when remaining work is finished.|The only open criteria need a human to verify them: see the Test plan.> <!-- include this line ONLY when outcome is partial; the second ending when criteria deferred at a human gate are all that remains, the first otherwise -->
 
 ## Summary
 
