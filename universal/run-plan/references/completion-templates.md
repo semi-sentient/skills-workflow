@@ -116,6 +116,8 @@ Pick the template matching the run's outcome.
 ### Resume
 
 Re-run `/run-plan #<plan_sub_issue_number>` to retry from Phase X+1 (a deferred human gate re-presents its checklist instead of re-attempting the phase).
+
+Merging a PR from this partial run leaves this issue open. The PR of the re-run that meets the last criteria closes it on merge; if that re-run has nothing to commit and no open PR, close it by hand.
 ```
 
 Do not include file lists or code snippets in the comment — the synced body has the full plan with checkboxes; the comment is the milestone marker.
@@ -127,7 +129,7 @@ Do not include file lists or code snippets in the comment — the synced body ha
 Determine draft vs. ready:
 
 - `--draft` flag passed → draft
-- Outcome is `partial` → draft (with a "Partial execution" warning at the top of the body) — EXCEPT when every unticked criterion is human-form (references/human-gate.md): then ready, with the warning kept, because a plan may require this PR merged before its human gate can run
+- Outcome is `partial` → draft (with a "Partial execution" warning at the top of the body) — EXCEPT when criteria deferred at a human gate (references/human-gate.md) are all that remains — no phase blocked, not attempted, or left with uncommitted work outside keep-dirty paths: then ready, with the warning kept, because a plan may require this PR merged before its human gate can run
 - Pre-PR branch review (Step 5c.5) returned a CONFIRMED correctness finding the user has NOT already accepted or had fixed → draft (surface the findings to the user alongside the PR URL). A finding the user accepted as promote-as-is at Step 5c.5 does not draft; it is recorded in Review notes. Neither does one fix-first resolved.
 - Otherwise → ready
 
@@ -175,7 +177,7 @@ gh pr create \
 ### PR body template
 
 ```markdown
-> ⚠ **Partial execution** — N of M phases complete. See plan for incomplete phases. Promote to ready when remaining work is finished. <!-- include this line ONLY when outcome is partial -->
+> ⚠ **Partial execution** — N of M phases complete. See plan for incomplete phases. <Promote to ready when remaining work is finished.|The only open criteria need a human to verify them: see the Test plan.> <!-- include this line ONLY when outcome is partial; the second ending when criteria deferred at a human gate are all that remains, the first otherwise -->
 
 ## Summary
 
@@ -185,8 +187,8 @@ gh pr create \
 
 Implements [Plan: <feature_name>](gh_url_for_plan_sub_issue) — see plan for full phase breakdown.
 
-Closes #<plan_sub_issue_number>
-Refs #<gh_issue_number> <!-- omit this line when <gh_issue_number> is unset (standalone plan issue, no parent PRD-epic) — Closes already links the plan issue; the missing Refs is expected, not a bug -->
+<Closes|Refs> #<plan_sub_issue_number> <!-- `Closes` when outcome is complete; `Refs` when it is partial, whether the PR is draft or ready — GitHub would otherwise close the plan issue at merge with criteria still open -->
+Refs #<gh_issue_number> <!-- omit this line when <gh_issue_number> is unset (standalone plan issue, no parent PRD-epic) — the line above already links the plan issue; the missing epic line is expected, not a bug -->
 
 ## Phases completed
 
