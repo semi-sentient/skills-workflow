@@ -116,6 +116,8 @@ Pick the template matching the run's outcome.
 ### Resume
 
 Re-run `/run-plan #<plan_sub_issue_number>` to retry from Phase X+1 (a deferred human gate re-presents its checklist instead of re-attempting the phase).
+
+Merging a PR from this partial run leaves this issue open. The PR of the re-run that meets the last criteria closes it on merge; if that re-run has nothing to commit and no open PR, close it by hand.
 ```
 
 Do not include file lists or code snippets in the comment — the synced body has the full plan with checkboxes; the comment is the milestone marker.
@@ -185,8 +187,8 @@ gh pr create \
 
 Implements [Plan: <feature_name>](gh_url_for_plan_sub_issue) — see plan for full phase breakdown.
 
-Closes #<plan_sub_issue_number>
-Refs #<gh_issue_number> <!-- omit this line when <gh_issue_number> is unset (standalone plan issue, no parent PRD-epic) — Closes already links the plan issue; the missing Refs is expected, not a bug -->
+<Closes|Refs> #<plan_sub_issue_number> <!-- `Closes` when outcome is complete; `Refs` when it is partial, whether the PR is draft or ready — GitHub would otherwise close the plan issue at merge with criteria still open -->
+Refs #<gh_issue_number> <!-- omit this line when <gh_issue_number> is unset (standalone plan issue, no parent PRD-epic) — the line above already links the plan issue; the missing epic line is expected, not a bug -->
 
 ## Phases completed
 

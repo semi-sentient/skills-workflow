@@ -124,7 +124,7 @@ When given a `#N` or URL, `run-plan` first looks for a local file with a matchin
 - A per-phase commit referencing the plan sub-issue for narrow-scope traceability — the message is authored against the `commit` skill by the phase's Code agent, with `/commit` invoked directly as the fallback
 - Plan progress synced to the linked GitHub sub-issue body after each phase (GH-backed runs)
 - Automatic error handling: failed phases trigger Debug agents; failed pre-commit hooks trigger a Debug agent rather than `--no-verify` bypass
-- A final summary comment posted to the plan sub-issue, the branch pushed to origin, a pre-PR branch review hunting integration bugs between phases (`--no-branch-review` to skip; a confirmed bug opens the PR as a draft), and a PR opened against the base branch (linking `Closes #<plan-sub-issue>` and `Refs #<prd-epic>`)
+- A final summary comment posted to the plan sub-issue, the branch pushed to origin, a pre-PR branch review hunting integration bugs between phases (`--no-branch-review` to skip; a confirmed bug opens the PR as a draft), and a PR opened against the base branch (linking `Closes #<plan-sub-issue>`, or `Refs` when criteria are still open, and `Refs #<prd-epic>`)
 
 **Tips:**
 

@@ -119,6 +119,7 @@ plus the declared-path validation in a production repo.
 | Step 5d — declared: poll timeout, report-and-wait | — | **cold** |
 | Step 5d — silent: `gh pr create` | burn-in full run | exercised |
 | Step 5d — `Refs #` omitted, no parent epic | burn-in full run | exercised |
+| Step 5d — outcome `partial` → the plan issue named with `Refs`, not `Closes` | — | **cold** (branch added 2026-12-26) |
 | Step 5d — provenance footer omitted on silent path | burn-in full run | exercised |
 | Step 5a — degraded sync reconciliation | — | **cold** |
 | Step 5e — plan file cleanup on complete (untracked plans dir) | — | **cold** — the burn-in fixture tracks its plan file, so it now exercises the keep branch instead; needs a git-ignored-plans fixture |
